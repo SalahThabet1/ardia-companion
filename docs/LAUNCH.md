@@ -37,7 +37,7 @@ and avoid personal tabs, email addresses, tokens, or API keys.
   GitHub and social previews.
 - Put the visual proof near the top of the README with descriptive alt text and a relative
   image path.
-- Keep the hero around 400 KB and keep the raw capture and notch crop in the repo for reuse.
+- Keep the hero under 250 KB and keep the raw capture and notch crop in the repo for reuse.
 - Wait for the notch spring animation to fully settle before cropping; the settled notch is
   48x196, not the narrower mid-animation frame.
 - A short GIF or video works well after the still image, but a strong still is the minimum.
