@@ -12,6 +12,8 @@ pub struct Settings {
     pub oy: f32 = 0.0
     pub has_origin: bool = false
     pub lang: str = "en"
+    pub yt_insights: bool = false
+    pub yt_mode: str = "keypoints"
 }
 
 pub fn config_path() -> str needs { std.sys.Env } {
@@ -64,6 +66,10 @@ pub fn parse_settings(text: str) -> Settings {
             if d > -1.0e8 && d < 1.0e8 { out.oy = d.to_f32(); out.has_origin = true }
         } else if key == "lang" {
             if val == "ar" || val == "en" { out.lang = val.clone() }
+        } else if key == "yt_insights" {
+            out.yt_insights = parse_bool(val, out.yt_insights)
+        } else if key == "yt_mode" {
+            if val == "keypoints" || val == "comments" || val == "both" { out.yt_mode = val.clone() }
         }
     }
     out
@@ -91,6 +97,10 @@ pub fn format_settings(s: Settings) -> str {
     }
     out.push("\nlang=")
     out.push(s.lang)
+    out.push("\nyt_insights=")
+    out.push(if s.yt_insights { "1" } else { "0" })
+    out.push("\nyt_mode=")
+    out.push(s.yt_mode)
     out.push("\n")
     out
 }
@@ -111,17 +121,21 @@ pub fn save_settings(s: Settings) needs { std.sys.Env, std.sys.Fs } {
 }
 
 test "parse_settings reads values, clamps bad sizes and tolerates junk" {
-    let s = parse_settings("model=opencode-go/foo\nthink=max\nthinking=0\npinned=false\nw=9999\nh=700\nox=12\noy=34\nlang=ar\njunk\n")
+    let s = parse_settings("model=opencode-go/foo\nthink=max\nthinking=0\npinned=false\nw=9999\nh=700\nox=12\noy=34\nlang=ar\nyt_insights=on\nyt_mode=both\njunk\n")
     assert s.model == "opencode-go/foo"
     assert s.think_level == "max"
     assert !s.thinking && !s.pinned
     assert s.w == 450.0 && s.h == 700.0
     assert s.has_origin && s.ox == 12.0 && s.oy == 34.0 && s.lang == "ar"
+    assert s.yt_insights && s.yt_mode == "both"
+    let bad = parse_settings("yt_mode=verbose\n")
+    assert !bad.yt_insights && bad.yt_mode == "keypoints"
 }
 
 test "format_settings round-trips through parse_settings" {
-    let a = Settings { model: "deepseek/deepseek-v4-pro", think_level: "high", thinking: true, pinned: false, w: 520.0, h: 640.0, ox: 40.0, oy: 80.0, has_origin: true, lang: "ar" }
+    let a = Settings { model: "deepseek/deepseek-v4-pro", think_level: "high", thinking: true, pinned: false, w: 520.0, h: 640.0, ox: 40.0, oy: 80.0, has_origin: true, lang: "ar", yt_insights: true, yt_mode: "comments" }
     let b = parse_settings(format_settings(a))
     assert b.model == "deepseek/deepseek-v4-pro" && b.think_level == "high" && b.thinking && !b.pinned
     assert b.w == 520.0 && b.h == 640.0 && b.has_origin && b.ox == 40.0 && b.oy == 80.0 && b.lang == "ar"
+    assert b.yt_insights && b.yt_mode == "comments"
 }

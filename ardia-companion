@@ -9,6 +9,7 @@ export ARDIA_COMPANION_UNSLOTH_BRIDGE="${ARDIA_COMPANION_UNSLOTH_BRIDGE:-$dir/un
 export ARDIA_COMPANION_INLINE_IMAGES="${ARDIA_COMPANION_INLINE_IMAGES:-$dir/inline_image.py}"
 export ARDIA_COMPANION_METRICS="${ARDIA_COMPANION_METRICS:-$dir/metrics_helper.py}"
 export ARDIA_COMPANION_FONTS="${ARDIA_COMPANION_FONTS:-$dir/fonts}"
+export ARDIA_COMPANION_BIN="${ARDIA_COMPANION_BIN:-$bin}"
 if [ -n "${DISPLAY:-}" ] && [ "${ARDIA_COMPANION_WAYLAND:-0}" != "1" ]; then
   preload=""
   if [ -f "$dir/libborderless.so" ]; then
