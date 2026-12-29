@@ -1,9 +1,61 @@
-# Ardia Companion (Blood)
+# Ardia Companion
 
-Floating native companion for [Ardia](https://github.com/anomalyco/ardia) built with
-[Blood](https://github.com/anomalyco/blood). It watches Ardia's open tabs, lets you open or
-switch tabs, attaches images to a message, selects the OpenCode model, picks a thinking
-level, and streams answers from OpenCode using the Ardia MCP server or `ardia` CLI.
+**Alpha v0.1.0-alpha.1** · A floating native desktop sidekick for the Ardia browser, built in Blood.
+
+[![Status: alpha](https://img.shields.io/badge/status-alpha-orange)](CHANGELOG.md)
+[![Built with Blood](https://img.shields.io/badge/built%20with-Blood-4C8DFF)](https://github.com/anomalyco/blood)
+[![Runs with Ardia](https://img.shields.io/badge/runs%20with-Ardia-B8C7E8)](https://github.com/anomalyco/ardia)
+[![Local model: MiniCPM](https://img.shields.io/badge/local%20model-MiniCPM%20%2B%20Strata-D7B9FF)](https://github.com/OpenBMB/MiniCPM)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+
+![Ardia Companion demo: a floating Blood desktop chat beside Ardia showing a local MiniCPM tool loop with observe and apply calls](docs/assets/demo.png)
+
+Ardia Companion is a fun open alpha experiment that tests four things together:
+
+- **Blood**: a real native desktop app with a custom rendered window, motion, Markdown, and MCP.
+- **Ardia**: a live browser controlled through one read-only `observe` call and one ordered `apply` plan.
+- **OpenCode CLI**: model routing, reusable sessions, streaming NDJSON events, and tool execution.
+- **Local models**: a MiniCPM5 15B-A2.5B path served by Strata on a 4 GB GPU.
+
+The app watches Ardia's open tabs, attaches screenshots, uses the active tab as context, and
+streams answers from OpenCode. The model drives the browser through the exact public tool
+surface `observe` and `apply`: one read, reasoning, then zero or one ordered write plan.
+Extra calls need a typed reason.
+
+> **Alpha:** this is an experimental project built to learn from Blood, Ardia, the CLI, and
+> local model tool use. Interfaces, configuration, and the tool contract can change between
+> alpha tags. See [CHANGELOG.md](CHANGELOG.md).
+
+Raw app capture: [docs/assets/demo-window.png](docs/assets/demo-window.png). Demo recipe,
+screenshot notes, and launch hashtags: [docs/LAUNCH.md](docs/LAUNCH.md).
+
+## Why this exists
+
+This is not a polished commercial browser agent. It is a deliberately small playground for
+testing what a new language (Blood), a browser automation surface (Ardia), an agent CLI
+(OpenCode), and a small local model can do together on ordinary Linux hardware. The whole
+browser tool surface is two tools, the default loop is one read and at most one write, and
+the local path is tuned to fit a 4 GB GPU.
+
+## Quick start
+
+Requirements: Linux desktop with X11 or Wayland, [Ardia](https://github.com/anomalyco/ardia),
+[OpenCode](https://opencode.ai), and the [Blood](https://github.com/anomalyco/blood) toolchain.
+For the local model path, run Strata with a MiniCPM model on `127.0.0.1:8080`.
+
+```sh
+git clone https://github.com/SalahThabet1/ardia-companion.git
+cd ardia-companion
+cc -shared -fPIC -O2 -pthread -o libborderless.so borderless.c -ldl -lxcb -lxcb-shape -lm
+blood test
+blood build companion.main -o ardia-companion-bin
+./ardia-companion
+```
+
+The companion uses OpenCode with the `ardia-companion --mcp` server. Set `"codemode": false`
+on that MCP entry so models receive `ardia-companion_observe` and `ardia-companion_apply` as
+direct tools. Full OpenCode, MCP, and local Strata configuration lives in
+[CLI and MCP tools](#cli-and-mcp-tools) below.
 
 ## UI stack
 
@@ -237,7 +289,7 @@ level, and streams answers from OpenCode using the Ardia MCP server or `ardia` C
 ## Build and run
 
 ```sh
-cd ~/00_Projects/ardia-companion
+cd ardia-companion
 cc -shared -fPIC -O2 -pthread -o libborderless.so borderless.c -ldl -lxcb -lxcb-shape -lm
 blood test
 blood build companion.main -o ardia-companion-bin   # needs wgpu-native 29 in /usr/local
