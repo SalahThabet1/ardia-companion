@@ -12,7 +12,7 @@ pub struct Settings {
     pub oy: f32 = 0.0
     pub has_origin: bool = false
     pub lang: str = "en"
-    pub yt_insights: bool = false
+    pub yt_insights: bool = true
     pub yt_mode: str = "keypoints"
 }
 
@@ -129,7 +129,7 @@ test "parse_settings reads values, clamps bad sizes and tolerates junk" {
     assert s.has_origin && s.ox == 12.0 && s.oy == 34.0 && s.lang == "ar"
     assert s.yt_insights && s.yt_mode == "both"
     let bad = parse_settings("yt_mode=verbose\n")
-    assert !bad.yt_insights && bad.yt_mode == "keypoints"
+    assert bad.yt_insights && bad.yt_mode == "keypoints"
 }
 
 test "format_settings round-trips through parse_settings" {

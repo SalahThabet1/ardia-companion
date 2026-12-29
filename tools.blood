@@ -9,9 +9,9 @@ pub struct ToolDef {
     pub schema: str
 }
 
-const OBSERVE_SCHEMA: str = r#"{"type":"object","properties":{"tab":{"type":"string","description":"Tab id to inspect and act on; omit for the active tab"},"page":{"type":"string","enum":["off","summary","blocks","media"],"default":"summary","description":"Page content mode"},"max_tabs":{"type":"integer","minimum":1,"maximum":500,"default":100},"max_chars":{"type":"integer","minimum":512,"maximum":100000,"default":12000},"max_refs":{"type":"integer","minimum":1,"maximum":500,"default":120},"max_text_bytes":{"type":"integer","minimum":1024,"maximum":524288,"default":131072},"summary_max_chars":{"type":"integer","minimum":100,"maximum":8000,"default":1200},"text_query":{"type":"string","description":"Exact substring search over page blocks; results include context"},"context":{"type":"integer","minimum":0,"maximum":8,"default":2},"bookmark_query":{"type":"string"},"bookmark_profile":{"type":"string"},"bookmark_limit":{"type":"integer","minimum":1,"maximum":200,"default":50},"bookmark_depth":{"type":"integer","minimum":0,"maximum":8,"default":2},"max_media":{"type":"integer","minimum":1,"maximum":100,"default":20},"max_chapters":{"type":"integer","minimum":0,"maximum":100,"default":40},"max_segments":{"type":"integer","minimum":0,"maximum":500,"default":100},"max_comments":{"type":"integer","minimum":0,"maximum":50,"default":10},"include":{"type":"array","items":{"type":"string","enum":["windows","profiles","tabs","groups","bookmarks","splits","media","page"]}}},"additionalProperties":false}"#
+const OBSERVE_SCHEMA: str = r#"{"type":"object","properties":{"tab":{"type":"string","description":"Tab id to inspect and act on; omit for the active tab"},"page":{"type":"string","enum":["off","summary","blocks","media"],"default":"summary","description":"Page content mode"},"max_tabs":{"type":"integer","minimum":1,"maximum":500,"default":100},"max_chars":{"type":"integer","minimum":512,"maximum":100000,"default":12000},"max_refs":{"type":"integer","minimum":1,"maximum":500,"default":120},"max_text_bytes":{"type":"integer","minimum":1024,"maximum":524288,"default":131072},"summary_max_chars":{"type":"integer","minimum":100,"maximum":8000,"default":1200},"text_query":{"type":"string","description":"Exact substring search over page blocks; results include context"},"context":{"type":"integer","minimum":0,"maximum":8,"default":2},"bookmark_query":{"type":"string"},"bookmark_profile":{"type":"string"},"bookmark_limit":{"type":"integer","minimum":1,"maximum":200,"default":50},"bookmark_depth":{"type":"integer","minimum":0,"maximum":8,"default":2},"max_media":{"type":"integer","minimum":1,"maximum":100,"default":20},"max_chapters":{"type":"integer","minimum":0,"maximum":100,"default":40},"max_segments":{"type":"integer","minimum":0,"maximum":500,"default":100},"max_comments":{"type":"integer","minimum":0,"maximum":50,"default":10},"include":{"type":"array","items":{"type":"string","enum":["windows","profiles","tabs","groups","bookmarks","splits","media","page"]}}},"additionalProperties":false,"required":[]}"#
 
-const APPLY_SCHEMA: str = r#"{"type":"object","properties":{"observation_id":{"type":"string"},"plan_id":{"type":"string"},"because":{"type":"string"},"dry_run":{"type":"boolean","default":false},"ops":{"type":"array","minItems":1,"maxItems":100,"items":{"type":"object","required":["op"],"properties":{"op":{"type":"string","enum":["tab.open","tab.activate","tab.close","tab.pin","tab.unpin","tab.mute","tab.unmute","tab.sleep","tab.wake","tab.move","tab.rename","tab.icon","tab.navigate","tab.reload","group.create","group.update","group.move","group.pin","group.unpin","group.ungroup","group.close","group.delete","window.create","window.close","window.focus","window.merge","window.switch_profile","window.set_layout","split.create","split.separate","split.remove_tab","split.resize","split.flip","split.set_orientation","bookmark.folder.create","bookmark.add","bookmark.move","bookmark.update","bookmark.remove","page.click","page.fill","page.press","page.navigate","page.wait","page.observe","page.highlight","page.reveal","media.play","media.pause","media.seek"]},"tab":{"type":"string"},"tabs":{"type":"array","items":{"type":"string"}},"group":{"type":"string"},"window":{"type":"string"},"profile":{"type":"string"},"parent":{"type":"string","description":"Group or folder; null clears parent"},"before":{"type":"string"},"after":{"type":"string"},"top":{"type":"boolean"},"pin":{"type":"string","description":"row, tile, or boolean"},"pinned":{"type":"boolean"},"unpin":{"type":"boolean"},"as":{"type":"string","enum":["row","tile"]},"url":{"type":"string"},"urls":{"type":"array","items":{"type":"string"}},"title":{"type":"string"},"name":{"type":"string"},"icon":{"type":"string","description":"Emoji, symbol:name, or null to reset"},"color":{"type":"string"},"collapsed":{"type":"boolean"},"layout":{"type":"string","enum":["sidebar","top"]},"private":{"type":"boolean"},"container":{"type":"string"},"tabs_shown":{"type":"boolean"},"split":{"type":"string"},"orientation":{"type":"string","enum":["horizontal","vertical"]},"sizes":{"type":"array","items":{"type":"number"},"minItems":2,"maxItems":3},"ids":{"type":"array","items":{"type":"string"},"minItems":1},"id":{"type":"string"},"index":{"type":"integer","minimum":0},"ref":{"type":"string"},"selector":{"type":"string"},"text":{"type":"string"},"text_quote":{"type":"string"},"value":{"type":"string"},"key":{"type":"string"},"code":{"type":"string"},"force":{"type":"boolean"},"button":{"type":"string"},"click_count":{"type":"integer"},"modifiers":{"type":"integer","minimum":0,"maximum":15},"clear":{"type":"boolean"},"submit":{"type":"boolean"},"timeout_ms":{"type":"integer"},"quiet_ms":{"type":"integer"},"ms":{"type":"integer"},"seconds":{"type":"number"},"relative":{"type":"boolean"},"mode":{"type":"string"},"max_refs":{"type":"integer"},"max_chars":{"type":"integer"},"text_query":{"type":"string"},"context":{"type":"integer"},"snapshot_gen":{"type":"integer"},"reveal":{"type":"boolean"},"bypass_cache":{"type":"boolean"}},"additionalProperties":true},"additionalProperties":false}}}"#
+const APPLY_SCHEMA: str = r#"{"type":"object","properties":{"observation_id":{"type":"string"},"plan_id":{"type":"string"},"because":{"type":"string"},"dry_run":{"type":"boolean","default":false},"ops":{"type":"array","minItems":1,"maxItems":100,"items":{"type":"object","required":["op"],"properties":{"op":{"type":"string","enum":["tab.open","tab.activate","tab.close","tab.pin","tab.unpin","tab.mute","tab.unmute","tab.sleep","tab.wake","tab.move","tab.rename","tab.icon","tab.navigate","tab.reload","group.create","group.update","group.move","group.pin","group.unpin","group.ungroup","group.close","group.delete","window.create","window.close","window.focus","window.merge","window.switch_profile","window.set_layout","split.create","split.separate","split.remove_tab","split.resize","split.flip","split.set_orientation","bookmark.folder.create","bookmark.add","bookmark.move","bookmark.update","bookmark.remove","page.click","page.fill","page.press","page.navigate","page.wait","page.observe","page.highlight","page.reveal","media.play","media.pause","media.seek"]},"tab":{"type":"string"},"tabs":{"type":"array","items":{"type":"string"}},"group":{"type":"string"},"window":{"type":"string"},"profile":{"type":"string"},"parent":{"type":"string","description":"Group or folder; null clears parent"},"before":{"type":"string"},"after":{"type":"string"},"top":{"type":"boolean"},"pin":{"type":"string","description":"row, tile, or boolean"},"pinned":{"type":"boolean"},"unpin":{"type":"boolean"},"as":{"type":"string","enum":["row","tile"]},"url":{"type":"string"},"urls":{"type":"array","items":{"type":"string"}},"title":{"type":"string"},"name":{"type":"string"},"icon":{"type":"string","description":"Emoji, symbol:name, or null to reset"},"color":{"type":"string"},"collapsed":{"type":"boolean"},"layout":{"type":"string","enum":["sidebar","top"]},"private":{"type":"boolean"},"container":{"type":"string"},"tabs_shown":{"type":"boolean"},"split":{"type":"string"},"orientation":{"type":"string","enum":["horizontal","vertical"]},"sizes":{"type":"array","items":{"type":"number"},"minItems":2,"maxItems":3},"ids":{"type":"array","items":{"type":"string"},"minItems":1},"id":{"type":"string"},"index":{"type":"integer","minimum":0},"ref":{"type":"string"},"selector":{"type":"string"},"text":{"type":"string"},"text_quote":{"type":"string"},"value":{"type":"string"},"key":{"type":"string"},"code":{"type":"string"},"force":{"type":"boolean"},"button":{"type":"string"},"click_count":{"type":"integer"},"modifiers":{"type":"integer","minimum":0,"maximum":15},"clear":{"type":"boolean"},"submit":{"type":"boolean"},"timeout_ms":{"type":"integer"},"quiet_ms":{"type":"integer"},"ms":{"type":"integer"},"seconds":{"type":"number"},"relative":{"type":"boolean"},"mode":{"type":"string"},"max_refs":{"type":"integer"},"max_chars":{"type":"integer"},"text_query":{"type":"string"},"context":{"type":"integer"},"snapshot_gen":{"type":"integer"},"reveal":{"type":"boolean"},"bypass_cache":{"type":"boolean"},"activate":{"type":"boolean"},"background":{"type":"boolean"},"bypassCache":{"type":"boolean"},"clickCount":{"type":"integer","minimum":1},"collapse":{"type":"boolean"},"expand":{"type":"boolean"},"load":{"type":"string"},"page":{"type":"string","enum":["off","summary","blocks","media"]},"quietMs":{"type":"integer","minimum":0},"reset_icon":{"type":"boolean"},"row":{"type":"boolean"},"state":{"type":"string"},"summary_max_chars":{"type":"integer","minimum":100,"maximum":8000},"tabsShown":{"type":"boolean"},"tile":{"type":"boolean"},"timeoutMs":{"type":"integer","minimum":0},"x":{"type":"number"},"y":{"type":"number"}},"additionalProperties":false},"additionalProperties":false}},"required":["ops"],"additionalProperties":false}"#
 
 pub const TOOLS: [ToolDef; 2] = [
     ToolDef {
@@ -399,6 +399,17 @@ fn count_items_at(v: std.json.Value, key: str) -> u64 {
         }
     }
     0u64
+}
+
+fn focused_active_tab_id(windows_json: str) -> str {
+    let wins = parse_root_list(windows_json)
+    for i in 0..wins.len() {
+        if jbool(wins[i], "focused", false) {
+            let id = jstr(wins[i], "activeTab", "").clone()
+            if !id.is_empty() { return id }
+        }
+    }
+    "".clone()
 }
 
 fn first_active_tab_id(tabs_json: str) -> str {
@@ -1007,6 +1018,9 @@ fn render_observe_parsed(args: ObserveArgs, input: ObserveInput, now_ms: u64, ob
     let tabs_items = parse_root_list(input.tabs.text)
     let selected_id = args.tab.clone()
     if selected_id.is_empty() {
+        selected_id = focused_active_tab_id(input.windows.text)
+    }
+    if selected_id.is_empty() {
         for i in 0..tabs_items.len() {
             if jbool(tabs_items[i], "active", false) {
                 selected_id = jstr(tabs_items[i], "id", "").clone()
@@ -1200,13 +1214,14 @@ fn parsed_page_truncated(page_json: str) -> bool {
 
 fn fetch_observe_input(args: ObserveArgs) -> ObserveInput needs { std.sys.Process, std.sys.Env, std.sys.Fs } {
     let inp = ObserveInput {}
-    if include_wanted(args, "windows") {
+    let page_wanted = include_wanted(args, "page") && args.page != "off"
+    if include_wanted(args, "windows") || page_wanted {
         inp.windows = call_read("windows", "{}", 6_000_000_000u64)
     } else { inp.windows = Fetch { ok: true, text: "[]", error: "" } }
     if include_wanted(args, "profiles") {
         inp.profiles = call_read("profiles.list", "{}", 6_000_000_000u64)
     } else { inp.profiles = Fetch { ok: true, text: "[]", error: "" } }
-    if include_wanted(args, "tabs") {
+    if include_wanted(args, "tabs") || (include_wanted(args, "page") && args.page != "off") {
         inp.tabs = call_read("tabs.list", "{}", 6_000_000_000u64)
     } else { inp.tabs = Fetch { ok: true, text: "[]", error: "" } }
     if include_wanted(args, "groups") {
@@ -1238,8 +1253,11 @@ fn fetch_observe_input(args: ObserveArgs) -> ObserveInput needs { std.sys.Proces
     let tabs_for_media = parse_root_list(inp.tabs.text)
     let tab_id = args.tab.clone()
     if tab_id.is_empty() {
-        for i in 0..tabs_for_media.len() {
-            if jbool(tabs_for_media[i], "active", false) { tab_id = jstr(tabs_for_media[i], "id", "").clone(); break }
+        tab_id = focused_active_tab_id(inp.windows.text)
+        if tab_id.is_empty() {
+            for i in 0..tabs_for_media.len() {
+                if jbool(tabs_for_media[i], "active", false) { tab_id = jstr(tabs_for_media[i], "id", "").clone(); break }
+            }
         }
     }
     if include_wanted(args, "page") && args.page != "off" && !tab_id.is_empty() && inp.tabs.ok {
@@ -1261,8 +1279,12 @@ fn fetch_page_media(tab_id: str, args: ObserveArgs) -> Fetch needs { std.sys.Pro
     let max_c = args.max_comments
     let max_s = args.max_segments
     let max_ch = args.max_chapters
-    let script = r##"const p = await attachTab("__TAB__");
-const out = await p.evaluate((limits) => {
+    let script = r##"const tabs = await listTabs();
+const want = "__TAB__";
+const found = tabs.find((t) => t.appTabId === want || t.tabId === want || t.targetId === want);
+if (!found) return { available: false, reason: "tab_not_found" };
+const p = await attachTab(found.tabId);
+const out = await p.evaluate(async (limits) => {
   const text = (v) => (v == null ? "" : String(v).trim());
   const meta = {};
   const pick = (name) => {
@@ -1290,7 +1312,10 @@ const out = await p.evaluate((limits) => {
   }));
   const yp = (typeof window !== "undefined" && window.ytInitialPlayerResponse) ? window.ytInitialPlayerResponse : null;
   const vd = yp && yp.videoDetails ? yp.videoDetails : null;
-  let description = text((vd && vd.shortDescription) || meta["og:description"] || "");
+  const pageVid = (() => { try { return new URL(location.href).searchParams.get("v") || ""; } catch (_) { return ""; } })();
+  const currentLd = jsonld.find((x) => pageVid && (String(x.thumbnailUrl || "").includes(pageVid) || String(x.url || "").includes(pageVid))) || null;
+  const vdCurrent = vd && (!pageVid || !vd.videoId || vd.videoId === pageVid) ? vd : null;
+  let description = text((vdCurrent && vdCurrent.shortDescription) || (currentLd && currentLd.description) || meta["og:description"] || "");
   if (!description) {
     const el = document.querySelector("#description, [class*='description'], [data-testid='description']");
     if (el) description = text(el.innerText).slice(0, 4000);
@@ -1315,6 +1340,17 @@ const out = await p.evaluate((limits) => {
       }
     }
   } catch (_) {}
+  if (chapters.length === 0 && description) {
+    const re = /(?:^|\n)\s*(\d{1,2}:\d{2}(?::\d{2})?)\s+([^\n]{1,120})/g;
+    let m;
+    while ((m = re.exec(description)) && chapters.length < limits.chapters) {
+      const parts = m[1].split(":").map((x) => parseInt(x, 10));
+      let sec = 0;
+      for (const part of parts) sec = sec * 60 + (isFinite(part) ? part : 0);
+      const title = text(m[2]).replace(/^[-\u2013\u2014:]\s*/, "").slice(0, 120);
+      if (title) chapters.push({ title, start_ms: Math.round(sec * 1000) });
+    }
+  }
   const comments = [];
   try {
     const nodes = document.querySelectorAll("ytd-comment-thread-renderer #content-text, [data-testid='comment']");
@@ -1325,13 +1361,39 @@ const out = await p.evaluate((limits) => {
   } catch (_) {}
   const transcript = [];
   let transcriptReason = "not_in_static_page";
-  if (yp && yp.captions && yp.captions.playerCaptionsTracklistRenderer) {
+  if (!vdCurrent && vd) transcriptReason = "player_response_stale";
+  else if (yp && yp.captions && yp.captions.playerCaptionsTracklistRenderer) {
     const tracks = yp.captions.playerCaptionsTracklistRenderer.captionTracks;
-    if (Array.isArray(tracks) && tracks.length > 0) transcriptReason = "caption_tracks_found_but_segments_not_loaded";
+    if (Array.isArray(tracks) && tracks.length > 0) {
+      transcriptReason = "fetch_failed";
+      try {
+        const base = String(tracks[0].baseUrl || "");
+        if (base) {
+          const res = await fetch(base + "&fmt=json3", { credentials: "include" });
+          if (res && res.ok) {
+            const data = await res.json();
+            const events = Array.isArray(data.events) ? data.events : [];
+            for (const ev of events) {
+              if (!ev || !Array.isArray(ev.segs)) continue;
+              const txt = ev.segs.map((s) => text(s.utf8)).join("").trim();
+              if (!txt) continue;
+              transcript.push({ start_ms: Math.round(Number(ev.tStartMs || 0)), duration_ms: Math.round(Number(ev.dDurationMs || 0)), text: txt.slice(0, 500) });
+              if (transcript.length >= limits.segments) break;
+            }
+            transcriptReason = transcript.length > 0 ? "" : "empty_caption_track";
+          }
+        }
+      } catch (_) { transcriptReason = "fetch_failed"; }
+    }
   }
+  const currentTitle = text((currentLd && currentLd.name) || document.title);
+  const currentAuthor = text((vdCurrent && vdCurrent.author) || "");
+  const currentMeta = { ...meta, title: currentTitle, description: description };
+  if (currentAuthor) currentMeta.author = currentAuthor;
+  if (vdCurrent && vdCurrent.lengthSeconds) currentMeta.duration_seconds = Number(vdCurrent.lengthSeconds);
   return {
     url: location.href, title: document.title,
-    metadata: { ...meta, jsonld },
+    metadata: { ...currentMeta, jsonld },
     description,
     chapters,
     transcript,
@@ -1350,11 +1412,13 @@ const out = await p.evaluate((limits) => {
       youtube_player: !!vd
     }
   };
-}, { comments: __MAX_COMMENTS__ });
+}, { comments: __MAX_COMMENTS__, chapters: __MAX_CHAPTERS__, segments: __MAX_SEGMENTS__ });
 return out;
 "##;
     let code = script.replace("__TAB__", json_escape(tab_id))
     code = code.replace("__MAX_COMMENTS__", "${max_c}")
+    code = code.replace("__MAX_CHAPTERS__", "${max_ch}")
+    code = code.replace("__MAX_SEGMENTS__", "${max_s}")
     let r = run_ardia(["browse", "script", "--json", "--close", "-e", code.clone()], 25_000_000_000u64)
     if !r.ok { return Fetch { ok: false, text: "", error: trim_error(r.err, "page media extraction failed") } }
     if script_result_object(r.out.trim()) is .Some(obj) {
@@ -2363,15 +2427,26 @@ fn write_and_apply(ops_json: str, suffix: str) -> CmdOut needs { std.sys.Process
     r
 }
 
+fn error_text_from(v: std.json.Value) -> str {
+    if v.get_view("error") is .Some(ev) {
+        if ev.as_str() is .Some(s) { return s.clone() }
+        let parsed = parse_json_root(encode_raw_view(ev))
+        if parsed is .Some(obj) {
+            let msg = jstr(obj, "message", "")
+            if !msg.is_empty() { return msg }
+        }
+    }
+    let direct = jstr(v, "message", "")
+    direct
+}
+
 fn apply_error_from(out: CmdOut) -> str {
-    let from_out = parse_object(out.out.trim())
-    if from_out is .Some(v) {
-        let e = jstr(v, "error", "")
+    if parse_object(out.out.trim()) is .Some(v) {
+        let e = error_text_from(v)
         if !e.is_empty() { return e }
     }
-    let from_err = parse_object(out.err.trim())
-    if from_err is .Some(v) {
-        let e = jstr(v, "error", "")
+    if parse_object(out.err.trim()) is .Some(v) {
+        let e = error_text_from(v)
         if !e.is_empty() { return e }
     }
     trim_error(if !out.err.trim().is_empty() { out.err } else { out.out }, "apply failed")
@@ -2566,6 +2641,10 @@ fn script_result_object(raw: str) -> Option<std.json.Value> {
     let root = parse_json_root(raw)?
     if root.as_str() is .Some(s) { return parse_json_root(s.clone()) }
     if root.get_view("result") is .Some(rv) { return parse_json_root(encode_raw_view(rv)) }
+    if root.get_view("data") is .Some(dv) {
+        let data = parse_json_root(encode_raw_view(dv))?
+        if data.get_view("value") is .Some(vv) { return parse_json_root(encode_raw_view(vv)) }
+    }
     .Some(root)
 }
 
@@ -2603,9 +2682,12 @@ fn script_page_action(v: std.json.Value, op: str, refs: Vec<RefEntry>) -> ToolOu
     if tab.is_empty() { return ToolOutcome { ok: false, text: j_obj([j_b("ok", false), j_s("error", "no tab selected"), j_s("status", "not_found")]) } }
     let target = js_target_expr(v)
     let js = std.text.with_capacity(2048)
-    js.push("const p = await attachTab(")
+    js.push("const tabs = await listTabs();\n")
+    js.push("const want = ")
     js.push(j_quote(tab))
-    js.push(");\ntry {\n")
+    js.push(";\nconst found = tabs.find((t) => t.appTabId === want || t.tabId === want || t.targetId === want);\n")
+    js.push("if (!found) return { ok: false, status: \"not_found\", error: \"tab not found\" };\n")
+    js.push("const p = await attachTab(found.tabId);\ntry {\n")
     if op == "page.click" {
         js.push("  await ")
         js.push(target.1)

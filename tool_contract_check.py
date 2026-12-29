@@ -464,7 +464,7 @@ def load_tools(args: argparse.Namespace, errors: list[str]) -> Any | None:
             return None
         source = str(path)
     else:
-        binary = Path(args.binary)
+        binary = Path(args.binary).resolve()
         if not binary.exists():
             errors.append(
                 f"binary not found: {binary}. Build it or pass --tools-json <file>."

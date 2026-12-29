@@ -97,7 +97,7 @@ Based on the chat assistant UX review subagent report. Work proceeds one item at
 - [x] 67. Cover tabs, groups, windows, splits, bookmarks/folders, page actions, and media in the `apply` operation enum with strict schemas, preflight validation, per-op receipts, `$op.field` references, and `dry_run`.
 - [x] 68. Add evidence-anchored `page.highlight` and `page.reveal` using observed refs, selectors, text quotes, frames, and snapshot generations.
 - [x] 69. Update the model prompt to the one-read/one-write loop with typed reasons for extra calls.
-- [x] 70. Add the proactive YouTube watcher and compact insight popup/card with timestamp and evidence links, dismissed per video.
+- [x] 70. Add the proactive YouTube watcher and compact insight popup/card with configurable key points or comment summaries, dismissed per video.
 - [x] 71. Add the standalone `tool_contract_check.py` contract check and reference fixture for built `--tools` output.
 
 ## Already in place

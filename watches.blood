@@ -137,18 +137,13 @@ pub fn insight_mode(mode: str) -> str {
     if m == "comments" || m == "both" || m == "keypoints" { m.clone() } else { "keypoints".clone() }
 }
 
-fn insight_facets_json(mode: str) -> str {
-    let m = insight_mode(mode)
-    if m == "comments" { return "[\"comments\"]".clone() }
-    if m == "both" { return "[\"keypoints\",\"comments\"]".clone() }
-    "[\"keypoints\"]".clone()
-}
-
-/// Arguments for the future `observe` tool: media page mode for the detected tab/active tab,
-/// with the facets requested by the insight mode.
+/// Arguments for the `observe` tool: media page mode for the detected tab/active tab.
+/// The mode controls how many comments the bounded media extractor returns.
 pub fn youtube_observe_args(tab: TabInfo, video_id: str, mode: str) -> str {
     let tab_ref = if tab.id.is_empty() { "active".clone() } else { tab.id.clone() }
-    "{\"page\":{\"mode\":\"media\",\"tab\":\"${json_escape(tab_ref)}\",\"video\":\"${json_escape(video_id)}\",\"facets\":${insight_facets_json(mode)}}}"
+    let m = insight_mode(mode)
+    let comments = if m == "comments" || m == "both" { 25u64 } else { 5u64 }
+    "{\"tab\":\"${json_escape(tab_ref)}\",\"page\":\"media\",\"include\":[\"tabs\",\"media\",\"page\"],\"max_comments\":${comments}}"
 }
 
 fn insight_bin() -> str needs { std.sys.Env } {
@@ -535,15 +530,15 @@ test "youtube_video_id parses watch, shorts, short links, and bare ids" {
     assert youtube_video_id("https://www.youtube.com/feed/subscriptions") == ""
 }
 
-test "youtube_observe_args requests media mode with facets for the detected tab" {
+test "youtube_observe_args requests media mode for the detected tab" {
     let tab = TabInfo { id: "tab-yt", title: "Talk", url: "https://www.youtube.com/watch?v=abc123def45", active: true }
     let key = youtube_observe_args(tab, "abc123def45", "comments")
-    assert key.contains("\"mode\":\"media\"") && key.contains("\"tab\":\"tab-yt\"")
-    assert key.contains("\"video\":\"abc123def45\"") && key.contains("\"facets\":[\"comments\"]")
+    assert key.contains("\"page\":\"media\"") && key.contains("\"tab\":\"tab-yt\"")
+    assert key.contains("\"max_comments\":25")
     let both = youtube_observe_args(tab, "abc123def45", "both")
-    assert both.contains("[\"keypoints\",\"comments\"]")
+    assert both.contains("\"max_comments\":25")
     let fallback = youtube_observe_args(TabInfo {}, "abc123def45", "keypoints")
-    assert fallback.contains("\"tab\":\"active\"") && fallback.contains("[\"keypoints\"]")
+    assert fallback.contains("\"tab\":\"active\"") && fallback.contains("\"max_comments\":5")
 }
 
 test "insight_text_from_output joins text parts and ignores reasoning" {

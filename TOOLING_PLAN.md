@@ -40,7 +40,7 @@ Page write operations accept evidence anchors from `observe` so `page.highlight`
 
 ## Proactive watcher
 
-The YouTube watcher checks active YouTube media state through `observe`. When a video with available insights is playing, it opens a compact insight popup/card anchored to the active media instead of interrupting the conversation. Insights carry timestamp and evidence-anchor links. Dismissing the card stays quiet for that video, and actions reuse the same tool contract (`media.seek`, `page.highlight`, `page.reveal`).
+The YouTube watcher detects newly opened YouTube video tabs, deduplicates per tab and video id, and runs one background `observe` media read. It opens a compact insight popup/card with key points or a comment summary instead of interrupting the conversation. The card can be dismissed for that video, ask a follow-up, or open the source tab. Settings toggle it on or off and choose key points, comments, or both.
 
 ## Contract check
 

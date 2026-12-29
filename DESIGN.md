@@ -134,10 +134,10 @@ reserved for reasoning and the thinking control. Neutral surfaces carry hierarch
   stays instant.
 - Inline images load asynchronously with Pillow in a detached helper, capped at 12 MiB,
   24 megapixels, and 720px output. Raw bytes stay out of conversation JSON.
-- YouTube insight popup: a compact tonal card anchored above the composer or near the active
-  media pill, with the timestamp in Source Code Pro, one plain-language insight, and quiet
-  Seek and Highlight actions. It never covers the composer or replaces the conversation, and
-  Close dismisses it for the current video.
+- YouTube insight popup: a compact tonal card anchored near the top of the content area with
+  the video title, language-aware key points or comment summary, and quiet Ask follow-up,
+  Open tab, and Dismiss actions. It never covers the composer or replaces the conversation,
+  and Dismiss hides it for the current video.
 
 ## Tool Architecture
 
@@ -161,10 +161,10 @@ calls need a typed reason such as `expand_truncated`, `disambiguate`, `refresh_s
 `reconcile_outcome`, or `approval_granted`. Page writes reuse anchors from the observation:
 `page.highlight` and `page.reveal` target an observed block rather than a guessed selector.
 
-The proactive YouTube watcher reads media state through `observe` and opens the insight popup
-with timestamp and evidence links when a playing video has an insight. Actions route through
-`apply` (`media.seek`, `page.highlight`, `page.reveal`), so proactive UI and chat edits share
-one validated write path.
+The proactive YouTube watcher detects newly opened YouTube video tabs, runs one background
+`observe` media read, and opens the insight popup with key points or a comment summary. It is
+enabled by default with Settings controls for on/off and key points, comments, or both. Card
+actions focus the composer for follow-up, activate the source tab, or dismiss the card.
 
 ## Window Morph Process
 

@@ -92,6 +92,8 @@ enum Msg {
     ToggleMinimize
     ToggleNotch
     ToggleLang
+    ToggleYtInsights
+    CycleYtMode
     QuitApp
     OpenModal(u8)
     CloseModal
@@ -431,7 +433,7 @@ struct App {
     screen_w: f32 = 0.0
     screen_h: f32 = 0.0
     lang: str = "en"
-    yt_insights: bool = false
+    yt_insights: bool = true
     yt_mode: str = "keypoints"
     yt_seen: Vec<str> = []
     yt_seeded: bool = false
@@ -3380,6 +3382,8 @@ fn modal_chain(s: App) -> Vec<ui.Id> {
             out.push(settings_control_id("language-row", "lang-en"))
             out.push(settings_control_id("language-row", "lang-ar"))
             out.push(settings_control_id("pin-row", "pin-toggle"))
+            out.push(settings_control_id("yt-insights-row", "yt-toggle"))
+            out.push(settings_control_id("yt-mode-row", "yt-mode"))
         } else if s.settings_tab == 1u8 {
             out.push(settings_control_id("connections-actions", "refresh-status"))
         } else {
@@ -5561,6 +5565,45 @@ fn draw_settings_modal(s: App, mut v: ui.View<Msg>) {
                             v.decorative()
                         }
                         v.text("label", if s.pinned { tr(s, "On", "تشغيل") } else { tr(s, "Off", "إيقاف") }, if s.pinned { control_text } else { control_idle_text })
+                    })
+                })
+                v.row("yt-insights-row", ui.Box { w: .Fill, h: .Hug, align: .Center, gap: 10.0, style: panel_row_st }, |mut v| {
+                    v.col("copy", ui.Box { w: .Fill, h: .Hug, gap: 2.0 }, |mut v| {
+                        v.text("label", tr(s, "YouTube insights", "ملخصات يوتيوب"), row_label_st)
+                        v.text("sub", tr(s, "Show key points or comment summaries on new videos", "إظهار أهم النقاط أو ملخصات التعليقات عند فتح فيديو جديد"), row_sub_st)
+                    })
+                    let yt_id = v.scope_id().child("yt-toggle")
+                    let yt_st = focus_style(mut v, if s.yt_insights { control_selected } else { control_base }, yt_id)
+                    v.row("yt-toggle", ui.Box { h: .Fixed { pt: 30.0 }, w: .Hug, align: .Center, gap: 4.0, style: yt_st }, |mut v| {
+                        v.on_click(.ToggleYtInsights)
+                        v.describe(if s.yt_insights { ui.SELECTABLE | ui.SELECTED } else { ui.SELECTABLE }, tr(s, "YouTube insights", "ملخصات يوتيوب"))
+                        if s.yt_insights {
+                            hero.hero_icon(mut v, "ic", .Check, 14.0, on_primary_cont_r, "")
+                            v.decorative()
+                        }
+                        v.text("label", if s.yt_insights { tr(s, "On", "تشغيل") } else { tr(s, "Off", "إيقاف") }, if s.yt_insights { control_text } else { control_idle_text })
+                    })
+                })
+                v.row("yt-mode-row", ui.Box { w: .Fill, h: .Hug, align: .Center, gap: 10.0, style: panel_row_st }, |mut v| {
+                    v.col("copy", ui.Box { w: .Fill, h: .Hug, gap: 2.0 }, |mut v| {
+                        v.text("label", tr(s, "Insight type", "نوع الملخص"), row_label_st)
+                        v.text("sub", tr(s, "What the proactive YouTube card shows", "ما يعرضه ملخص يوتيوب التلقائي"), row_sub_st)
+                    })
+                    let ym_id = v.scope_id().child("yt-mode")
+                    let ym_st = focus_style(mut v, control_base, ym_id)
+                    let mode_label = if s.yt_mode == "comments" {
+                        tr(s, "Comments", "التعليقات")
+                    } else if s.yt_mode == "both" {
+                        tr(s, "Both", "كلاهما")
+                    } else {
+                        tr(s, "Key points", "أهم النقاط")
+                    }
+                    v.row("yt-mode", ui.Box { h: .Fixed { pt: 30.0 }, w: .Hug, align: .Center, gap: 4.0, style: ym_st }, |mut v| {
+                        v.on_click(.CycleYtMode)
+                        v.describe(0u8, tr(s, "Change insight type", "تغيير نوع الملخص"))
+                        hero.hero_icon(mut v, "ic", .ChevronsUpDown, 13.0, muted_r, "")
+                        v.decorative()
+                        v.text("label", mode_label, control_text)
                     })
                 })
                 v.text("shortcuts-head", tr(s, "Shortcuts", "الاختصارات"), section_st)
@@ -8811,6 +8854,20 @@ fn gui_update(mut s: App, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { std.sys
             window_transition_tick(mut s)
             tick_geo_animation(mut s)
         }
+        .ToggleYtInsights => {
+            s.yt_insights = !s.yt_insights
+            save_app(s)
+        }
+        .CycleYtMode => {
+            s.yt_mode = if s.yt_mode == "keypoints" {
+                "comments".clone()
+            } else if s.yt_mode == "comments" {
+                "both".clone()
+            } else {
+                "keypoints".clone()
+            }
+            save_app(s)
+        }
         .ToggleLang => {
             s.lang = if is_ar(s) { "en".clone() } else { "ar".clone() }
             s.notice = if is_ar(s) { "اللغة: العربية" } else { "Language: English" }
@@ -10424,12 +10481,14 @@ test "hamburger menu and settings modal trap focus and switch tabs" {
         gui_update(mut s, .OpenModal(MODAL_SETTINGS), mut cmds)
         assert s.modal == MODAL_SETTINGS && s.settings_tab == 0u8
         let chain = modal_chain(s)
-        assert chain.len() == 7u64
+        assert chain.len() == 9u64
         assert chain[0u64] == settings_tab_id(0u8) && chain[1u64] == settings_tab_id(1u8) && chain[2u64] == settings_tab_id(2u8)
         assert chain[3u64] == settings_control_id("language-row", "lang-en")
         assert chain[4u64] == settings_control_id("language-row", "lang-ar")
         assert chain[5u64] == settings_control_id("pin-row", "pin-toggle")
-        assert chain[6u64] == modal_close_id(MODAL_SETTINGS)
+        assert chain[6u64] == settings_control_id("yt-insights-row", "yt-toggle")
+        assert chain[7u64] == settings_control_id("yt-mode-row", "yt-mode")
+        assert chain[8u64] == modal_close_id(MODAL_SETTINGS)
         gui_update(mut s, .SetSettingsTab(1u8), mut cmds)
         assert s.settings_tab == 1u8 && s.modal_focus_pos == 1u64
         let con = modal_chain(s)

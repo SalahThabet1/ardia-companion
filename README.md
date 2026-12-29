@@ -204,10 +204,11 @@ level, and streams answers from OpenCode using the Ardia MCP server or `ardia` C
 - **Comprehensive operations**: `apply` covers tabs, groups, windows, splits, bookmarks and
   folders, page actions, and media playback with static preflight validation, per-op
   receipts, `$op.field` references, optional `dry_run`, and stop-on-first-failure order.
-- **Proactive YouTube insight popup**: the YouTube watcher observes active media playback and
-  opens a compact insight popup/card with timestamp and evidence links when an insight is
-  available. It stays out of the conversation flow, can be dismissed for that video, and
-  routes actions such as `media.seek`, `page.highlight`, and `page.reveal` through `apply`.
+- **Proactive YouTube insight popup**: the YouTube watcher detects newly opened YouTube video
+  tabs, deduplicates per tab and video id, and runs one background `observe` media read before
+  opening a compact insight popup/card. Settings toggle it on or off and choose key points,
+  comments, or both. The card can be dismissed for that video, ask a follow-up, or open the
+  source tab; it stays out of the conversation flow and does not mutate the page.
 
 ## Files
 
