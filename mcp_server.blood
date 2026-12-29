@@ -1,0 +1,55 @@
+/// MCP stdio server exposing the same browser tools over newline-delimited JSON-RPC.
+namespace companion
+
+pub fn run_mcp() -> u8 needs {
+    std.sys.Stdio, std.sys.Process, std.sys.Env, std.sys.Fs,
+} {
+    let tools = Vec.with_capacity<mcp.Tool>(TOOLS.len())
+    for i in 0..TOOLS.len() {
+        let schema = mcp.Schema.parse(TOOLS[i].schema) catch {
+            mcp.Error { message, .. } => {
+                std.sys.Stdio.eprintln("ardia-companion mcp: $message")
+                return 1u8
+            }
+        }
+        tools.push(mcp.Tool.new(TOOLS[i].name.clone(), TOOLS[i].description.clone(), move schema))
+    }
+    let catalog = mcp.Catalog.new(tools: move tools) catch {
+        mcp.Error { message, .. } => {
+            std.sys.Stdio.eprintln("ardia-companion mcp: $message")
+            return 1u8
+        }
+    }
+    let config = mcp.Session.Config.new("ardia-companion", "0.1.0")
+    let session = mcp.Session.new(move config, move catalog) catch {
+        mcp.Error { message, .. } => {
+            std.sys.Stdio.eprintln("ardia-companion mcp: $message")
+            return 1u8
+        }
+    }
+    let runner = mcp.stdio.Runner.new()
+    loop {
+        let event = runner.next(mut session) catch {
+            mcp.stdio.Error { message, .. } => {
+                std.sys.Stdio.eprintln("ardia-companion mcp: $message")
+                return 1u8
+            }
+        }
+        match move event {
+            .None => break,
+            .Some(.CallTool { call }) => {
+                let name = call.name
+                let raw = call.arguments_raw
+                let outcome = call_tool(name, raw)
+                let result = if outcome.ok {
+                    mcp.Tool.Result.text(outcome.text)
+                } else {
+                    mcp.Tool.Result.error(outcome.text)
+                }
+                let _ = session.reply_tool(call.id, move result)
+            }
+            .Some(_) => ()
+        }
+    }
+    0u8
+}

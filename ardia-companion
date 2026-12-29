@@ -1,0 +1,21 @@
+#!/bin/sh
+# Launcher: prefer X11/XWayland on Linux when a display is available (so always-on-top toggling
+# works), strip the server-side titlebar with libborderless.so, and point the app at the favicon
+# helper. Set ARDIA_COMPANION_WAYLAND=1 to force native Wayland.
+dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+bin="${ARDIA_COMPANION_BIN:-$dir/ardia-companion-bin}"
+export ARDIA_COMPANION_FAVICONS="${ARDIA_COMPANION_FAVICONS:-$dir/favicon_helper.py}"
+export ARDIA_COMPANION_UNSLOTH_BRIDGE="${ARDIA_COMPANION_UNSLOTH_BRIDGE:-$dir/unsloth_bridge.py}"
+export ARDIA_COMPANION_INLINE_IMAGES="${ARDIA_COMPANION_INLINE_IMAGES:-$dir/inline_image.py}"
+export ARDIA_COMPANION_METRICS="${ARDIA_COMPANION_METRICS:-$dir/metrics_helper.py}"
+export ARDIA_COMPANION_FONTS="${ARDIA_COMPANION_FONTS:-$dir/fonts}"
+if [ -n "${DISPLAY:-}" ] && [ "${ARDIA_COMPANION_WAYLAND:-0}" != "1" ]; then
+  preload=""
+  if [ -f "$dir/libborderless.so" ]; then
+    preload="$dir/libborderless.so"
+    if [ -n "${LD_PRELOAD:-}" ]; then preload="$preload:$LD_PRELOAD"; fi
+    exec env -u WAYLAND_DISPLAY LD_PRELOAD="$preload" ARDIA_COMPANION_SHAPED_WINDOW=1 "$bin" "$@"
+  fi
+  exec env -u WAYLAND_DISPLAY "$bin" "$@"
+fi
+exec "$bin" "$@"

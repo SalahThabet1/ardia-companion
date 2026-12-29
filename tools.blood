@@ -1,0 +1,807 @@
+/// Browser tools the companion exposes over its CLI (`--tools`, `--call`) and MCP (`--mcp`).
+/// Each tool is a thin, documented wrapper over the `ardia` CLI so the model and the user see
+/// exactly what it can do.
+namespace companion
+
+pub struct ToolDef {
+    pub name: str
+    pub description: str
+    pub schema: str
+}
+
+pub const TOOLS: [ToolDef; 5] = [
+    ToolDef {
+        name: "list_tabs"
+        description: "List every open tab in Ardia's regular windows (id, title, url, active, pinned)."
+        schema: r#"{"type":"object","properties":{},"additionalProperties":false}"#
+    },
+    ToolDef {
+        name: "read_tab"
+        description: "Read an Ardia tab as a compact accessibility snapshot. Omit tab to read the active tab."
+        schema: r#"{"type":"object","properties":{"tab":{"type":"string","description":"Tab id from list_tabs; omit for the active tab"},"max_refs":{"type":"integer","minimum":1,"maximum":400}},"additionalProperties":false}"#
+    },
+    ToolDef {
+        name: "activate_tab"
+        description: "Switch Ardia to a tab by id."
+        schema: r#"{"type":"object","properties":{"tab":{"type":"string"}},"required":["tab"],"additionalProperties":false}"#
+    },
+    ToolDef {
+        name: "open_url"
+        description: "Open a URL in a new Ardia tab and show it."
+        schema: r#"{"type":"object","properties":{"url":{"type":"string"}},"required":["url"],"additionalProperties":false}"#
+    },
+    ToolDef {
+        name: "group_tabs"
+        description: "Put one or more Ardia tabs into a named tab group."
+        schema: r#"{"type":"object","properties":{"name":{"type":"string"},"tabs":{"type":"array","items":{"type":"string"},"minItems":1}},"required":["name","tabs"],"additionalProperties":false}"#
+    },
+]
+
+/// JSON array of the tool definitions (`--tools` and the model prompt use this).
+pub fn tools_json() -> str {
+    let out = std.text.with_capacity(2048)
+    out.push("[")
+    for i in 0..TOOLS.len() {
+        if i > 0 { out.push(",") }
+        out.push("{\"name\":")
+        out.push(std.json.encode(TOOLS[i].name))
+        out.push(",\"description\":")
+        out.push(std.json.encode(TOOLS[i].description))
+        out.push(",\"inputSchema\":")
+        out.push(TOOLS[i].schema)
+        out.push("}")
+    }
+    out.push("]")
+    out
+}
+
+/// Find a tool by name.
+pub fn tool_index(name: str) -> Option<u64> {
+    for i in 0..TOOLS.len() {
+        if TOOLS[i].name == name { return .Some(i) }
+    }
+    .None
+}
+
+@derive(std.Json)
+pub struct TabInfo {
+    pub id: str = ""
+    pub window: str = ""
+    pub profile: str = ""
+    pub url: str = ""
+    pub title: str = ""
+    pub active: bool = false
+    pub pinned: bool = false
+    pub loading: bool = false
+}
+
+pub struct TabsResult {
+    pub ok: bool
+    pub tabs: Vec<TabInfo> = []
+    pub error: str = ""
+}
+
+pub struct CmdOut {
+    pub ok: bool
+    pub out: str
+    pub err: str
+}
+
+pub struct ToolOutcome {
+    pub ok: bool
+    pub text: str
+}
+
+fn path_exists(path: str) -> bool needs { std.sys.Fs } {
+    try { std.sys.Fs.exists(path)? } catch { std.sys.IoError { .. } => false }
+}
+
+pub fn ardia_bin() -> str needs { std.sys.Env, std.sys.Fs } {
+    if std.sys.Env.var("ARDIA_BIN") is .Some(v) {
+        if !v.is_empty() { return v }
+    }
+    if path_exists("/usr/bin/ardia") { "/usr/bin/ardia" } else { "ardia" }
+}
+
+pub fn opencode_bin() -> str needs { std.sys.Env, std.sys.Fs } {
+    if std.sys.Env.var("ARDIA_COMPANION_OPENCODE") is .Some(v) {
+        if !v.is_empty() { return v }
+    }
+    if std.sys.Env.var("OPENCODE_BIN") is .Some(v) {
+        if !v.is_empty() { return v }
+    }
+    if path_exists("/usr/local/bin/opencode") { return "/usr/local/bin/opencode" }
+    if std.sys.Env.var("HOME") is .Some(home) {
+        let p = std.path.join(home, ".npm-global/bin/opencode")
+        if path_exists(p) { return p }
+    }
+    "opencode"
+}
+
+/// Probe whether the configured OpenCode CLI can be launched.
+pub fn check_opencode_ready() -> bool needs { std.sys.Process, std.sys.Env, std.sys.Fs } {
+    let bin = opencode_bin()
+    if bin.contains("/") && !path_exists(bin) { return false }
+    let r = run_command(bin.clone(), ["--version"], 4_000_000_000u64)
+    if r.ok { return true }
+    if !bin.contains("/") {
+        let s = run_command("/bin/sh", ["-c", "command -v \"$1\" >/dev/null 2>&1", "sh", bin], 2_000_000_000u64)
+        return s.ok
+    }
+    false
+}
+
+pub fn default_model() -> str needs { std.sys.Env } {
+    if std.sys.Env.var("ARDIA_COMPANION_MODEL") is .Some(v) {
+        if !v.is_empty() { return v }
+    }
+    "opencode-go/deepseek-v4.1-flash"
+}
+
+/// Local wall-clock time (HH:MM) for message metadata.
+pub fn local_clock() -> str needs { std.sys.Process } {
+    let r = run_command("/bin/date", ["+%H:%M"], 1_000_000_000u64)
+    if r.ok { r.out.trim().clone() } else { "".clone() }
+}
+
+fn run_command(program: str, args: [str], timeout_ns: u64) -> CmdOut needs { std.sys.Process } {
+    let cmd = std.sys.command(program)
+    for a in args { std.sys.arg(mut cmd, a) }
+    std.sys.timeout(mut cmd, timeout_ns)
+    let out: std.sys.Output = try { std.sys.Process.run_status(cmd)? } catch {
+        std.sys.IoError { kind, path } => return CmdOut {
+            ok: false
+            out: ""
+            err: "${std.sys.IoKind.message(kind)}: ${path}"
+        }
+    }
+    let ok = match out.status {
+        .Code { code } => code == 0u8
+        _ => false
+    }
+    CmdOut { ok, out: out.stdout, err: out.stderr }
+}
+
+fn run_ardia(args: [str], timeout_ns: u64) -> CmdOut needs { std.sys.Process, std.sys.Env, std.sys.Fs } {
+    run_command(ardia_bin(), args, timeout_ns)
+}
+
+fn trim_error(text: str, fallback: str) -> str {
+    let t = text.trim()
+    if t.is_empty() { fallback.clone() } else { t }
+}
+
+/// Read the open tabs from Ardia's control socket (`list_tabs`).
+pub fn fetch_tabs() -> TabsResult needs { std.sys.Process, std.sys.Env, std.sys.Fs } {
+    let r = run_ardia(["call", "list_tabs", "--timeout", "4", "--json"], 5_000_000_000u64)
+    if !r.ok {
+        return TabsResult { ok: false, tabs: [], error: trim_error(r.err, "Ardia is not reachable") }
+    }
+    let tabs = try { parse_tabs(r.out)? } catch {
+        std.json.Bad { .. } => return TabsResult { ok: false, tabs: [], error: "Ardia returned invalid tab JSON" }
+    }
+    TabsResult { ok: true, tabs: move tabs, error: "" }
+}
+
+/// Decode a `list_tabs` JSON array (used by tests).
+pub fn parse_tabs(text: str) -> Vec<TabInfo> fails { std.json.Bad } {
+    std.json.decode<Vec<TabInfo>>(text)?
+}
+
+fn parse_object(text: str) -> Option<std.json.Value> {
+    let t = text.trim()
+    let src = if t.is_empty() { "{}" } else { t }
+    let v: std.json.Value = try { std.json.Value.parse(src)? } catch { std.json.Bad { .. } => return .None }
+    .Some(v)
+}
+
+fn jstr(v: std.json.Value, key: str, fallback: str) -> str {
+    if v.get_view(key) is .Some(x) {
+        if x.as_str() is .Some(s) { return s }
+    }
+    fallback.clone()
+}
+
+fn jbool(v: std.json.Value, key: str, fallback: bool) -> bool {
+    if v.get_view(key) is .Some(x) {
+        if x.as_bool() is .Some(b) { return b }
+    }
+    fallback
+}
+
+fn ju64(v: std.json.Value, key: str, fallback: u64) -> u64 {
+    if v.get_view(key) is .Some(x) {
+        if x.as_u64() is .Some(n) { return n }
+    }
+    fallback
+}
+
+fn json_escape(s: str) -> str {
+    let a = s.replace("\\", "\\\\")
+    let b = a.replace("\"", "\\\"")
+    let c = b.replace("\n", "\\n")
+    let d = c.replace("\r", "\\r")
+    d.replace("\t", "\\t")
+}
+
+fn tab_list_text(tabs: Vec<TabInfo>) -> str {
+    if tabs.is_empty() { return "No open tabs." }
+    let out = std.text.with_capacity(2048)
+    for i in 0..tabs.len() {
+        let t = tabs[i]
+        if t.active { out.push("* ") } else { out.push("- ") }
+        out.push(t.id)
+        out.push(" | ")
+        if t.title.is_empty() { out.push("(untitled)") } else { out.push(t.title) }
+        out.push(" | ")
+        out.push(t.url)
+        if t.pinned { out.push(" | pinned") }
+        out.push("\n")
+    }
+    out
+}
+
+fn snapshot_text(snapshot_json: str, fallback_url: str) -> str {
+    let root = match parse_object(snapshot_json) {
+        .Some(v) => v,
+        .None => return ""
+    }
+    let out = std.text.with_capacity(4096)
+    let title = jstr(root, "title", "")
+    if !title.is_empty() {
+        out.push("Title: ")
+        out.push(title)
+        out.push("\n")
+    }
+    if !fallback_url.is_empty() {
+        out.push("URL: ")
+        out.push(fallback_url)
+        out.push("\n")
+    }
+    if root.get_view("refs") is .Some(refs_v) {
+        match refs_v {
+            .List { items } => {
+                let n = items.len()
+                for i in 0..n {
+                    if i >= 160 || out.len() > 24000 { break }
+                    let item = items.get(i)
+                    let role = jstr(item, "role", "")
+                    let name = jstr(item, "name", "")
+                    let val = jstr(item, "value", "")
+                    let text = if !name.is_empty() { name } else { val }
+                    if text.is_empty() { continue }
+                    let line = text.replace("\n", " ")
+                    out.push("- ")
+                    if !role.is_empty() { out.push(role); out.push(": ") }
+                    out.push(line.trim())
+                    out.push("\n")
+                }
+            }
+            _ => ()
+        }
+    }
+    out
+}
+
+fn active_tab_from(tabs: Vec<TabInfo>) -> Option<TabInfo> {
+    for i in 0..tabs.len() {
+        if tabs[i].active { return .Some(tabs[i].clone()) }
+    }
+    .None
+}
+
+fn read_tab_impl(args_json: str) -> ToolOutcome needs { std.sys.Process, std.sys.Env, std.sys.Fs } {
+    let args = match parse_object(args_json) {
+        .Some(v) => v,
+        .None => return ToolOutcome { ok: false, text: "Invalid JSON arguments" }
+    }
+    let tab_id = jstr(args, "tab", "")
+    let url = ""
+    if tab_id.is_empty() || url.is_empty() {
+        let res = fetch_tabs()
+        if res.ok {
+            let chosen: Option<TabInfo> = .None
+            if !tab_id.is_empty() {
+                for i in 0..res.tabs.len() {
+                    if res.tabs[i].id == tab_id { chosen = .Some(res.tabs[i].clone()) }
+                }
+            } else {
+                chosen = active_tab_from(res.tabs)
+            }
+            if chosen is .Some(t) {
+                tab_id = t.id
+                url = t.url
+            }
+        }
+    }
+    if tab_id.is_empty() {
+        return ToolOutcome { ok: false, text: "No tab id given and no active tab found" }
+    }
+    let max_refs = ju64(args, "max_refs", 200)
+    if max_refs == 0 || max_refs > 400 {
+        return ToolOutcome { ok: false, text: "max_refs must be 1..400" }
+    }
+    let params = "{\"tab\":\"${json_escape(tab_id)}\",\"maxRefs\":${max_refs},\"maxTextBytes\":131072}"
+    let r = run_ardia(["call", "tabs.snapshot", "--params", params, "--timeout", "20", "--json"], 25_000_000_000u64)
+    if !r.ok {
+        return ToolOutcome { ok: false, text: trim_error(r.err, "Could not read the tab") }
+    }
+    let text = snapshot_text(r.out, url)
+    if text.is_empty() {
+        ToolOutcome { ok: false, text: "The tab returned no readable content" }
+    } else {
+        ToolOutcome { ok: true, text }
+    }
+}
+
+@derive(std.Json)
+struct GroupArgs {
+    name: str = ""
+    tabs: Vec<str> = []
+}
+
+fn call_tool_impl(name: str, args_json: str) -> ToolOutcome needs { std.sys.Process, std.sys.Env, std.sys.Fs } {
+    if tool_index(name) is .None {
+        return ToolOutcome { ok: false, text: "Unknown tool: ${name}" }
+    }
+    let args = match parse_object(args_json) {
+        .Some(v) => v,
+        .None => return ToolOutcome { ok: false, text: "Invalid JSON arguments" }
+    }
+    match name {
+        "list_tabs" => {
+            let res = fetch_tabs()
+            if !res.ok { return ToolOutcome { ok: false, text: res.error } }
+            ToolOutcome { ok: true, text: tab_list_text(res.tabs) }
+        }
+        "read_tab" => read_tab_impl(args_json)
+        "activate_tab" => {
+            let tab = jstr(args, "tab", "")
+            if tab.is_empty() { return ToolOutcome { ok: false, text: "activate_tab needs {\"tab\":\"...\"}" } }
+            let params = "{\"tab\":\"${json_escape(tab)}\"}"
+            let r = run_ardia(["call", "activate_tab", "--params", params, "--timeout", "8", "--json"], 9_000_000_000u64)
+            if r.ok {
+                ToolOutcome { ok: true, text: "Activated ${tab}" }
+            } else {
+                ToolOutcome { ok: false, text: trim_error(r.err, "Could not activate the tab") }
+            }
+        }
+        "open_url" => {
+            let url = jstr(args, "url", "")
+            if url.is_empty() { return ToolOutcome { ok: false, text: "open_url needs {\"url\":\"...\"}" } }
+            let params = "{\"url\":\"${json_escape(url)}\",\"background\":false}"
+            let r = run_ardia(["call", "new_tab", "--params", params, "--timeout", "8", "--json"], 9_000_000_000u64)
+            if r.ok {
+                ToolOutcome { ok: true, text: trim_error(r.out, "Opened ${url}") }
+            } else {
+                ToolOutcome { ok: false, text: trim_error(r.err, "Could not open the URL") }
+            }
+        }
+        "group_tabs" => {
+            let g: GroupArgs = try { std.json.decode<GroupArgs>(args_json)? } catch {
+                std.json.Bad { .. } => return ToolOutcome { ok: false, text: "group_tabs needs {\"name\":\"...\",\"tabs\":[\"...\"]}" }
+            }
+            if g.name.is_empty() || g.tabs.is_empty() {
+                return ToolOutcome { ok: false, text: "group_tabs needs a name and at least one tab" }
+            }
+            let argv: Vec<str> = ["groups", "create"]
+            for id in g.tabs { argv.push(id.clone()) }
+            argv.push("--name")
+            argv.push(g.name.clone())
+            let r = run_ardia(argv, 9_000_000_000u64)
+            if r.ok {
+                ToolOutcome { ok: true, text: trim_error(r.out, "Grouped tabs") }
+            } else {
+                ToolOutcome { ok: false, text: trim_error(r.err, "Could not group the tabs") }
+            }
+        }
+        _ => ToolOutcome { ok: false, text: "Unknown tool: ${name}" }
+    }
+}
+
+/// Run one browser tool. `args_json` is a JSON object; omit or pass `{}` for no arguments.
+pub fn call_tool(name: str, args_json: str) -> ToolOutcome needs { std.sys.Process, std.sys.Env, std.sys.Fs } {
+    call_tool_impl(name, args_json)
+}
+
+test "tool definitions are valid JSON and cover the browser actions" {
+    let doc: std.json.Value = std.json.Value.parse(tools_json())?
+    assert doc.kind() is .Array
+    assert tool_index("list_tabs") is .Some(0)
+    assert tool_index("read_tab") is .Some(1)
+    assert tool_index("activate_tab") is .Some(2)
+    assert tool_index("open_url") is .Some(3)
+    assert tool_index("group_tabs") is .Some(4)
+    assert tool_index("missing") is .None
+}
+
+test "parse_tabs accepts Ardia's list_tabs shape and missing optional keys" {
+    let tabs = parse_tabs("[{\"id\":\"tab-1\",\"window\":\"w-1\",\"url\":\"https://a.test/\",\"title\":\"A\",\"active\":true,\"pinned\":false},{\"id\":\"tab-2\"}]")?
+    assert tabs.len() == 2
+    assert tabs[0].id == "tab-1" && tabs[0].title == "A" && tabs[0].active
+    assert tabs[1].id == "tab-2" && !tabs[1].active && tabs[1].url.is_empty()
+}
+
+test "snapshot_text extracts readable lines and skips nameless refs" {
+    let text = snapshot_text(r#"{"title":"Example","refs":[{"role":"heading","name":"Hello"},{"role":"link","name":"Read more"},{"role":"main"}]}"#, "https://example.com/")
+    assert text.contains("Title: Example")
+    assert text.contains("heading: Hello")
+    assert text.contains("link: Read more")
+    assert text.contains("URL: https://example.com/")
+}
+
+test "json_escape escapes quotes, backslashes and newlines" {
+    assert json_escape("a\"b\\c\nd") == "a\\\"b\\\\c\\nd"
+}
+
+const FALLBACK_MODELS: [str; 8] = [
+    "opencode-go/deepseek-v4.1-flash",
+    "opencode-go/deepseek-v4-pro",
+    "opencode-go/claude-haiku-5-5",
+    "opencode-go/gemini-4-argon",
+    "opencode-go/gpt-5.6-luna",
+    "opencode-go/grok-4.7",
+    "opencode-go/kimi-k3",
+    "opencode-go/glm-5.4",
+]
+
+/// Model list used before `opencode models` answers or when it is unavailable.
+pub fn fallback_models() -> Vec<str> {
+    let out = Vec.with_capacity<str>(FALLBACK_MODELS.len())
+    for i in 0..FALLBACK_MODELS.len() {
+        out.push(FALLBACK_MODELS[i].clone())
+    }
+    out
+}
+
+fn parse_thinking_levels(text: str, model: str) -> Vec<str> {
+    let out = Vec.new<str>()
+    let slash = model.len()
+    for i in 0..model.len() {
+        if model.byte(i) == 47u8 { slash = i; break }
+    }
+    if slash == 0u64 || slash + 1u64 >= model.len() { return out }
+    let provider = model[0..slash]
+    let mid = model[slash + 1u64..model.len()]
+    let root = try { std.json.Value.parse(text)? } catch { std.json.Bad { .. } => return out }
+    if root.get_view(provider) is .Some(pv) {
+        if pv.get_view("models") is .Some(models_v) {
+            if models_v.get_view(mid) is .Some(mv) {
+                let reasoning = false
+                if mv.get_view("reasoning") is .Some(rv) {
+                    if rv.as_bool() is .Some(b) { reasoning = b }
+                }
+                if mv.get_view("reasoning_options") is .Some(ro) {
+                    match ro {
+                        .List { items } => {
+                            for i in 0..items.len() {
+                                let opt = items.get(i)
+                                if jstr(opt, "type", "") == "effort" {
+                                    if opt.get_view("values") is .Some(vals_v) {
+                                        match vals_v {
+                                            .List { items: vals } => {
+                                                for j in 0..vals.len() {
+                                                    let v = vals.get(j)
+                                                    if v.as_str() is .Some(level) {
+                                                        let lvl = level.trim()
+                                                        if !lvl.is_empty() && lvl != "none" {
+                                                            let seen = false
+                                                            for k in 0..out.len() {
+                                                                if out[k] == lvl { seen = true; break }
+                                                            }
+                                                            if !seen { out.push(lvl.clone()) }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                            _ => ()
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        _ => ()
+                    }
+                }
+                if out.is_empty() && reasoning {
+                    out.push("low".clone())
+                    out.push("medium".clone())
+                    out.push("high".clone())
+                }
+            }
+        }
+    }
+    out
+}
+
+/// Reasoning effort variants for `provider/model` from OpenCode's cached models catalog.
+pub fn fetch_thinking_levels(model: str) -> Vec<str> needs { std.sys.Env, std.sys.Fs } {
+    let home = std.sys.Env.var("HOME") ?? "/tmp"
+    let path = std.path.join(home, ".cache/opencode/models.json")
+    let text = try { std.sys.Fs.read_text(path)? } catch {
+        std.sys.IoError { .. } => return Vec.new<str>()
+        std.Malformed {} => return Vec.new<str>()
+    }
+    parse_thinking_levels(text, model)
+}
+
+/// Metadata for one model served by the local Unsloth Studio API.
+@derive(std.Json)
+pub struct UnslothModel {
+    pub id: str = ""
+    pub display_name: str = ""
+    pub loaded: bool = false
+    pub quant: str = ""
+    pub context: u64 = 0u64
+    pub reasoning: bool = false
+    pub reasoning_always_on: bool = false
+    pub reasoning_levels: Vec<str> = []
+    pub vision: bool = false
+    pub tools: bool = false
+}
+
+@derive(std.Json)
+struct UnslothPayload {
+    base_url: str = ""
+    models: Vec<UnslothModel> = []
+}
+
+pub struct UnslothCatalog {
+    pub ok: bool = false
+    pub base_url: str = ""
+    pub models: Vec<UnslothModel> = []
+    pub error: str = ""
+}
+
+pub struct ModelCatalog {
+    pub models: Vec<str> = []
+    pub unsloth: UnslothCatalog = UnslothCatalog {}
+}
+
+/// Path to the local Unsloth Studio bridge script.
+pub fn unsloth_bridge_path() -> str needs { std.sys.Env, std.sys.Fs } {
+    if std.sys.Env.var("ARDIA_COMPANION_UNSLOTH_BRIDGE") is .Some(v) {
+        if !v.is_empty() && path_exists(v) { return v }
+    }
+    "".clone()
+}
+
+/// Read the local Unsloth Studio chat model catalog through the bridge.
+pub fn fetch_unsloth_catalog() -> UnslothCatalog needs { std.sys.Process, std.sys.Env, std.sys.Fs } {
+    let bridge = unsloth_bridge_path()
+    if bridge.is_empty() {
+        return UnslothCatalog { ok: false, error: "Unsloth bridge not found" }
+    }
+    let r = run_command("/usr/bin/python3", [bridge, "models"], 8_000_000_000u64)
+    if !r.ok { return UnslothCatalog { ok: false, error: trim_error(r.err, "Unsloth Studio is not reachable") } }
+    let payload = try { std.json.decode<UnslothPayload>(r.out)? } catch {
+        std.json.Bad { .. } => return UnslothCatalog { ok: false, error: "Unsloth returned an invalid model list" }
+    }
+    UnslothCatalog { ok: true, base_url: payload.base_url, models: payload.models, error: "" }
+}
+
+/// Whether any Linux input event device is readable for the Wayland global shortcut listener.
+pub fn input_access_ready() -> bool needs { std.sys.Process } {
+    let r = run_command("/bin/sh", [
+        "-c",
+        r#"for f in /dev/input/event*; do [ -r "$f" ] && exit 0; done; exit 1"#,
+    ], 1_000_000_000u64)
+    r.ok
+}
+
+fn push_unique_model(mut out: Vec<str>, item: str) {
+    for i in 0..out.len() {
+        if out[i] == item { return }
+    }
+    out.push(item.clone())
+}
+
+/// Merge OpenCode model ids with direct Unsloth Studio models, with defaults first.
+pub fn combine_models(opencode_models: Vec<str>, unsloth_models: Vec<UnslothModel>, unsloth_ok: bool) -> Vec<str> {
+    let out = Vec.with_capacity<str>(opencode_models.len() + unsloth_models.len() + 4u64)
+    for tier in 0..2 {
+        for i in 0..opencode_models.len() {
+            let m = opencode_models[i]
+            let want = if tier == 0u64 { m.starts_with("opencode-go/") } else { m.starts_with("deepseek/") }
+            if want { push_unique_model(mut out, m) }
+        }
+    }
+    let have_direct = unsloth_ok && unsloth_models.len() > 0u64
+    if have_direct {
+        for i in 0..unsloth_models.len() {
+            let direct = "unsloth-studio/${unsloth_models[i].id}"
+            push_unique_model(mut out, direct)
+        }
+    }
+    for i in 0..opencode_models.len() {
+        let m = opencode_models[i]
+        if m.starts_with("opencode-go/") || m.starts_with("deepseek/") { continue }
+        if have_direct && m.starts_with("unsloth/") { continue }
+        push_unique_model(mut out, m)
+    }
+    if out.len() == 0u64 { return fallback_models() }
+    out
+}
+
+fn fetch_opencode_models_raw() -> Vec<str> needs { std.sys.Process, std.sys.Env, std.sys.Fs } {
+    let r = run_command(opencode_bin(), ["models"], 8_000_000_000u64)
+    if !r.ok { return Vec.new<str>() }
+    let lines = r.out.split("\n")
+    let out = Vec.with_capacity<str>(lines.len())
+    for i in 0..lines.len() {
+        let m = lines[i].trim()
+        if m.is_empty() || !m.contains("/") { continue }
+        push_unique_model(mut out, m)
+    }
+    out
+}
+
+/// Discover both OpenCode models and local Unsloth Studio models.
+pub fn discover_models() -> ModelCatalog needs { std.sys.Process, std.sys.Env, std.sys.Fs } {
+    let unsloth = fetch_unsloth_catalog()
+    let mut_opencode = fetch_opencode_models_raw()
+    if mut_opencode.len() == 0u64 { mut_opencode = fallback_models() }
+    let combined = combine_models(mut_opencode, unsloth.models.clone(), unsloth.ok)
+    ModelCatalog { models: combined, unsloth }
+}
+
+/// Read available OpenCode model ids (`provider/model`). Falls back to a small built-in list.
+pub fn fetch_models() -> Vec<str> needs { std.sys.Process, std.sys.Env, std.sys.Fs } {
+    discover_models().models
+}
+
+/// Model name without its provider prefix (`opencode-go/foo` -> `foo`).
+pub fn short_model(name: str) -> str {
+    let parts = name.split("/")
+    if parts.len() == 0u64 { return name.clone() }
+    parts[parts.len() - 1u64].clone()
+}
+
+/// Final path component, used for attachment chips.
+pub fn basename(path: str) -> str {
+    let parts = path.split("/")
+    if parts.len() == 0u64 { return path.clone() }
+    let last = parts[parts.len() - 1u64]
+    if last.is_empty() { path.clone() } else { last.clone() }
+}
+
+/// Whether `path` looks like an image file accepted by the attachment picker.
+pub fn is_image_path(path: str) -> bool {
+    let p = path.trim()
+    p.ends_with(".png") || p.ends_with(".PNG")
+        || p.ends_with(".jpg") || p.ends_with(".JPG") || p.ends_with(".jpeg") || p.ends_with(".JPEG")
+        || p.ends_with(".webp") || p.ends_with(".WEBP")
+        || p.ends_with(".gif") || p.ends_with(".GIF")
+        || p.ends_with(".bmp") || p.ends_with(".BMP")
+        || p.ends_with(".svg") || p.ends_with(".SVG")
+}
+
+/// Open the desktop file picker and return the chosen image path, or "" when cancelled.
+pub fn pick_image_file() -> str needs { std.sys.Process, std.sys.Env, std.sys.Fs } {
+    let r = run_command("/usr/bin/zenity", [
+        "--file-selection",
+        "--title=Attach image",
+        "--file-filter=Images | *.png *.jpg *.jpeg *.webp *.gif *.bmp *.svg",
+    ], 120_000_000_000u64)
+    if !r.ok { return "" }
+    let first = r.out.split("\n")
+    if first.len() == 0u64 { return "" }
+    let picked = first[0].trim()
+    if picked.is_empty() || !path_exists(picked) { return "" }
+    picked.clone()
+}
+
+/// Cache path for a 32x32 RGBA thumbnail of an attached image.
+pub fn ensure_thumbnail(path: str) -> str needs { std.sys.Process, std.sys.Env, std.sys.Fs } {
+    let home = std.sys.Env.var("HOME") ?? "/tmp"
+    let base = std.sys.Env.var("XDG_CACHE_HOME") ?? "${home}/.cache"
+    let dir = std.path.join(base, "ardia-companion/thumbs")
+    let _ = try { std.sys.Fs.make_dir_all(dir)?; () } catch { std.sys.IoError { .. } => () }
+    let bytes = std.bytes.of_str(path)
+    let h = std.hash.fnv1a_from(std.hash.FNV_BASIS, bytes.view_of())
+    let out = std.path.join(dir, "thumb-${h}.rgba")
+    if path_exists(out) {
+        let raw = try { std.sys.Fs.read(out)? } catch { std.sys.IoError { .. } => Vec.new<u8>() }
+        if raw.len() == 4096u64 { return out }
+    }
+    let script = r#"out="$1"; src="$2"
+rm -f "$out"
+if command -v magick >/dev/null 2>&1; then
+  magick "$src" -auto-orient -thumbnail '32x32^' -gravity center -extent 32x32 -depth 8 "rgba:$out" 2>/dev/null || true
+elif command -v convert >/dev/null 2>&1; then
+  convert "$src" -auto-orient -thumbnail '32x32^' -gravity center -extent 32x32 -depth 8 "rgba:$out" 2>/dev/null || true
+fi
+[ -s "$out" ] && [ "$(wc -c < "$out")" -eq 4096 ]"#
+    let r = run_command("/bin/bash", ["-c", script, "bash", out.clone(), path.clone()], 6_000_000_000u64)
+    if r.ok && path_exists(out) { out } else { "".clone() }
+}
+
+/// Clipboard screenshot paste helper: saves a PNG from the desktop clipboard into the cache.
+pub fn paste_clipboard_image(seq: u64) -> str needs { std.sys.Process, std.sys.Env, std.sys.Fs } {
+    let home = std.sys.Env.var("HOME") ?? "/tmp"
+    let base = std.sys.Env.var("XDG_CACHE_HOME") ?? "${home}/.cache"
+    let dir = std.path.join(base, "ardia-companion/clipboard")
+    let _ = try { std.sys.Fs.make_dir_all(dir)?; () } catch { std.sys.IoError { .. } => () }
+    let path = std.path.join(dir, "paste-${std.sys.Process.pid()}-${seq}.png")
+    let script = r#"out="$1"
+rm -f "$out"
+if command -v xclip >/dev/null 2>&1; then
+  t=$(xclip -o -selection clipboard -t TARGETS 2>/dev/null || true)
+  case "$t" in
+    *image/png*)
+      xclip -o -selection clipboard -t image/png > "$out" 2>/dev/null || true
+      if [ -s "$out" ]; then exit 0; fi
+      ;;
+  esac
+fi
+if [ -n "$WAYLAND_DISPLAY" ] && command -v wl-paste >/dev/null 2>&1; then
+  t=$(wl-paste --list-types 2>/dev/null || true)
+  case "$t" in
+    *image/png*)
+      wl-paste --type image/png > "$out" 2>/dev/null || true
+      if [ -s "$out" ]; then exit 0; fi
+      ;;
+  esac
+fi
+rm -f "$out"
+exit 1"#
+    let r = run_command("/bin/bash", ["-c", script, "bash", path.clone()], 4_000_000_000u64)
+    if r.ok && path_exists(path) { path.clone() } else { "".clone() }
+}
+
+test "short_model and basename handle paths" {
+    assert short_model("opencode-go/gemini-4-argon") == "gemini-4-argon"
+    assert short_model("local") == "local"
+    assert basename("/tmp/dir/shot.png") == "shot.png"
+}
+
+test "image attachment filter accepts common image suffixes only" {
+    assert is_image_path("/tmp/a.PNG")
+    assert is_image_path("/tmp/a.webp")
+    assert !is_image_path("/tmp/a.txt")
+    assert fallback_models().len() == 8u64
+    provide { std.sys.Host } {
+        assert ensure_thumbnail("/tmp/definitely-missing-companion-thumb.png") == ""
+    }
+}
+
+test "parse_thinking_levels reads effort values, skips none, and dedupes" {
+    let doc = r#"{"opencode-go":{"models":{"m":{"reasoning":true,"reasoning_options":[{"type":"toggle"},{"type":"effort","values":["none","low","high","low","max"]}]}}}}"#
+    let levels = parse_thinking_levels(doc, "opencode-go/m")
+    assert levels.len() == 3u64
+    assert levels[0u64] == "low" && levels[1u64] == "high" && levels[2u64] == "max"
+    assert parse_thinking_levels(doc, "missing/m").len() == 0u64
+}
+
+test "combine_models puts Unsloth Studio alongside OpenCode without duplicate provider rows" {
+    let opencode: Vec<str> = [
+        "opencode-go/deepseek-v4.1-flash",
+        "deepseek/deepseek-v4-pro",
+        "opencode-go/gemini-4-argon",
+        "unsloth/Qwen3.5-2B-GGUF",
+        "freellmapi/auto",
+    ]
+    let local: Vec<UnslothModel> = [
+        UnslothModel { id: "unsloth/Qwen3.5-2B-GGUF", display_name: "Qwen3.5-2B-GGUF", loaded: true, reasoning: true, tools: true },
+        UnslothModel { id: "tiel", display_name: "tiel", reasoning: true, reasoning_levels: ["low", "high"], tools: true },
+    ]
+    let merged = combine_models(opencode.clone(), local, true)
+    assert merged[0u64] == "opencode-go/deepseek-v4.1-flash"
+    assert merged[1u64] == "opencode-go/gemini-4-argon"
+    assert merged[2u64] == "deepseek/deepseek-v4-pro"
+    assert merged[3u64] == "unsloth-studio/unsloth/Qwen3.5-2B-GGUF"
+    assert merged[4u64] == "unsloth-studio/tiel"
+    assert merged[5u64] == "freellmapi/auto"
+    assert merged.len() == 6u64
+    let offline = combine_models(opencode, Vec.new<UnslothModel>(), false)
+    assert offline[offline.len() - 2u64] == "unsloth/Qwen3.5-2B-GGUF"
+    assert offline[offline.len() - 1u64] == "freellmapi/auto"
+}
+
+test "Unsloth catalog JSON decodes model metadata" {
+    let raw = r#"{"base_url":"http://127.0.0.1:8888/v1","models":[{"id":"tiel","display_name":"tiel","loaded":true,"quant":"Q4_K_M","context":262144,"reasoning":true,"reasoning_always_on":false,"reasoning_levels":["low","high"],"vision":false,"tools":true}]}"#
+    let payload = try { std.json.decode<UnslothPayload>(raw)? } catch { std.json.Bad { .. } => UnslothPayload {} }
+    assert payload.base_url == "http://127.0.0.1:8888/v1" && payload.models.len() == 1u64
+    let m = payload.models[0u64]
+    assert m.id == "tiel" && m.loaded && m.reasoning && m.reasoning_levels.len() == 2u64 && m.context == 262144u64
+}

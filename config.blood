@@ -1,0 +1,127 @@
+/// Small persisted user settings for the floating companion (~/.config/ardia-companion/config).
+namespace companion
+
+pub struct Settings {
+    pub model: str = ""
+    pub think_level: str = "auto"
+    pub thinking: bool = true
+    pub pinned: bool = true
+    pub w: f32 = 450.0
+    pub h: f32 = 700.0
+    pub ox: f32 = 0.0
+    pub oy: f32 = 0.0
+    pub has_origin: bool = false
+    pub lang: str = "en"
+}
+
+pub fn config_path() -> str needs { std.sys.Env } {
+    let home = std.sys.Env.var("HOME") ?? "/tmp"
+    let base = std.sys.Env.var("XDG_CONFIG_HOME") ?? "${home}/.config"
+    std.path.join(base, "ardia-companion")
+}
+
+fn config_file() -> str needs { std.sys.Env } {
+    std.path.join(config_path(), "config")
+}
+
+fn parse_bool(v: str, fallback: bool) -> bool {
+    let t = v.trim()
+    if t == "1" || t == "true" || t == "on" { return true }
+    if t == "0" || t == "false" || t == "off" { return false }
+    fallback
+}
+
+/// Parse `key=value` settings text; unknown keys and bad numbers are ignored.
+pub fn parse_settings(text: str) -> Settings {
+    let out = Settings {}
+    let lines = text.split("\n")
+    for i in 0..lines.len() {
+        let line = lines[i].trim()
+        if line.is_empty() || line.starts_with("#") { continue }
+        let parts = line.split("=")
+        if parts.len() < 2u64 { continue }
+        let key = parts[0].trim()
+        let val = parts[1].trim()
+        if key == "model" {
+            if !val.is_empty() { out.model = val.clone() }
+        } else if key == "think" {
+            if !val.is_empty() { out.think_level = val.clone() }
+        } else if key == "thinking" {
+            out.thinking = parse_bool(val, out.thinking)
+        } else if key == "pinned" {
+            out.pinned = parse_bool(val, out.pinned)
+        } else if key == "w" {
+            let f = (std.num.parse_f64(val) ?? 0.0).to_f32()
+            if f >= 360.0 && f <= 1600.0 { out.w = f }
+        } else if key == "h" {
+            let f = (std.num.parse_f64(val) ?? 0.0).to_f32()
+            if f >= 480.0 && f <= 2000.0 { out.h = f }
+        } else if key == "ox" {
+            let d = std.num.parse_f64(val) ?? 1.0e9
+            if d > -1.0e8 && d < 1.0e8 { out.ox = d.to_f32(); out.has_origin = true }
+        } else if key == "oy" {
+            let d = std.num.parse_f64(val) ?? 1.0e9
+            if d > -1.0e8 && d < 1.0e8 { out.oy = d.to_f32(); out.has_origin = true }
+        } else if key == "lang" {
+            if val == "ar" || val == "en" { out.lang = val.clone() }
+        }
+    }
+    out
+}
+
+pub fn format_settings(s: Settings) -> str {
+    let out = std.text.with_capacity(256)
+    out.push("model=")
+    out.push(s.model)
+    out.push("\nthink=")
+    out.push(s.think_level)
+    out.push("\nthinking=")
+    out.push(if s.thinking { "1" } else { "0" })
+    out.push("\npinned=")
+    out.push(if s.pinned { "1" } else { "0" })
+    out.push("\nw=")
+    std.text.push_u64(mut out, s.w.to_u64())
+    out.push("\nh=")
+    std.text.push_u64(mut out, s.h.to_u64())
+    if s.has_origin {
+        out.push("\nox=")
+        out.push("${s.ox.to_i64()}")
+        out.push("\noy=")
+        out.push("${s.oy.to_i64()}")
+    }
+    out.push("\nlang=")
+    out.push(s.lang)
+    out.push("\n")
+    out
+}
+
+pub fn load_settings() -> Settings needs { std.sys.Env, std.sys.Fs } {
+    let path = config_file()
+    let text = try { std.sys.Fs.read_text(path)? } catch {
+        std.sys.IoError { .. } => return Settings {}
+        std.Malformed {} => return Settings {}
+    }
+    parse_settings(text)
+}
+
+pub fn save_settings(s: Settings) needs { std.sys.Env, std.sys.Fs } {
+    let dir = config_path()
+    let _ = try { std.sys.Fs.make_dir_all(dir)? } catch { std.sys.IoError { .. } => () }
+    let _ = try { std.sys.write_text(config_file(), format_settings(s))? } catch { std.sys.IoError { .. } => () }
+}
+
+test "parse_settings reads values, clamps bad sizes and tolerates junk" {
+    let s = parse_settings("model=opencode-go/foo\nthink=max\nthinking=0\npinned=false\nw=9999\nh=700\nox=12\noy=34\nlang=ar\njunk\n")
+    assert s.model == "opencode-go/foo"
+    assert s.think_level == "max"
+    assert !s.thinking && !s.pinned
+    assert s.w == 450.0 && s.h == 700.0
+    assert s.has_origin && s.ox == 12.0 && s.oy == 34.0 && s.lang == "ar"
+}
+
+test "format_settings round-trips through parse_settings" {
+    let a = Settings { model: "deepseek/deepseek-v4-pro", think_level: "high", thinking: true, pinned: false, w: 520.0, h: 640.0, ox: 40.0, oy: 80.0, has_origin: true, lang: "ar" }
+    let b = parse_settings(format_settings(a))
+    assert b.model == "deepseek/deepseek-v4-pro" && b.think_level == "high" && b.thinking && !b.pinned
+    assert b.w == 520.0 && b.h == 640.0 && b.has_origin && b.ox == 40.0 && b.oy == 80.0 && b.lang == "ar"
+}

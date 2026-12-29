@@ -1,0 +1,13 @@
+.blood/
+*.exe
+*.dll
+*.pdb
+*.lib
+*.exp
+*.o
+*.obj
+/ardia_companion
+/ardia-companion-bin
+/libborderless.so
+__pycache__/
+*.pyc

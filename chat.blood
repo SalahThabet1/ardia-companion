@@ -1,0 +1,451 @@
+/// OpenCode CLI bridge: build a prompt from browser context and tool definitions, run
+/// `opencode run --format json` detached with output in files, and parse its NDJSON events.
+namespace companion
+
+pub struct OcUpdate {
+    pub kind: str = ""
+    pub text: str = ""
+    pub part_id: str = ""
+    pub session_id: str = ""
+    pub status: str = ""
+    pub detail: str = ""
+}
+
+pub struct ChatJob {
+    pub out_path: str = ""
+    pub err_path: str = ""
+    pub done_path: str = ""
+    pub pid_path: str = ""
+}
+
+fn empty_part() -> (str, str, str, str, str) {
+    ("", "", "", "", "")
+}
+
+fn part_fields(p: std.json.Value) -> (str, str, str, str, str) {
+    (jstr(p, "type", ""), jstr(p, "id", ""), jstr(p, "text", ""), jstr(p, "tool", ""), jstr(p, "sessionID", ""))
+}
+
+fn json_text(v: std.json.Value) -> str {
+    if v.as_str() is .Some(s) { return s.clone() }
+    std.json.encode(v)
+}
+
+fn first_text_line(text: str) -> str {
+    let lines = text.split("\n")
+    for i in 0..lines.len() {
+        let t = lines[i].trim()
+        if !t.is_empty() { return t.clone() }
+    }
+    "".clone()
+}
+
+fn tool_state_fields(pv: std.json.Value) -> (str, str) {
+    let status = "running".clone()
+    let detail = "".clone()
+    if pv.get_view("state") is .Some(st) {
+        let raw_status = jstr(st, "status", "")
+        if !raw_status.is_empty() { status = raw_status.clone() }
+        let summary = jstr(st, "title", "")
+        let input = "".clone()
+        let output = "".clone()
+        let error = "".clone()
+        if st.get_view("input") is .Some(iv) {
+            input = json_text(iv)
+            if summary.is_empty() {
+                for key in ["description", "command", "filePath", "path", "pattern", "query", "url"] {
+                    if summary.is_empty() {
+                        let val = jstr(iv, key, "")
+                        if !val.is_empty() { summary = val }
+                    }
+                }
+            }
+        }
+        if st.get_view("output") is .Some(ov) { output = json_text(ov) }
+        if st.get_view("error") is .Some(ev) { error = json_text(ev) }
+        if summary.is_empty() { summary = first_text_line(input) }
+        if summary.is_empty() { summary = first_text_line(output) }
+        if !summary.is_empty() || !input.is_empty() || !output.is_empty() {
+            let out = std.text.with_capacity(512)
+            if !summary.is_empty() { out.push(summary) }
+            if !input.is_empty() {
+                if out.len() > 0u64 { out.push("\n\n") }
+                out.push("Input\n")
+                out.push(input)
+            }
+            if !output.is_empty() {
+                if out.len() > 0u64 { out.push("\n\n") }
+                out.push("Output\n")
+                out.push(output)
+            }
+            if !error.is_empty() {
+                if out.len() > 0u64 { out.push("\n\n") }
+                out.push("Error\n")
+                out.push(error)
+            }
+            detail = preview_text(out, 4000u64)
+        } else if !error.is_empty() {
+            detail = preview_text(error, 4000u64)
+        }
+    }
+    (status, detail)
+}
+
+/// Parse one NDJSON line from `opencode run --format json`.
+pub fn parse_oc_line(line: str) -> OcUpdate {
+    let raw = line.trim()
+    if raw.is_empty() { return OcUpdate {} }
+    let obj = match parse_object(raw) {
+        .Some(v) => v,
+        .None => return OcUpdate {}
+    }
+    let top_type = jstr(obj, "type", "")
+    let (ptype, pid, ptext, ptool, psess) = if obj.get_view("part") is .Some(p) {
+        part_fields(p)
+    } else if obj.get_view("properties") is .Some(props) {
+        if props.get_view("part") is .Some(p) { part_fields(p) } else { empty_part() }
+    } else {
+        empty_part()
+    }
+    let session = jstr(obj, "sessionID", "")
+    if session.is_empty() { session = psess }
+    let err = ""
+    if obj.get_view("error") is .Some(e) {
+        if e.as_str() is .Some(s) {
+            err = s
+        } else if e.get_view("message") is .Some(m) {
+            if m.as_str() is .Some(s) { err = s }
+        }
+    }
+    if top_type == "error" || (!err.is_empty() && top_type != "text" && ptype != "text") {
+        let fallback = if top_type == "error" { jstr(obj, "message", "") } else { "" }
+        let msg = if !err.is_empty() { err } else if !fallback.is_empty() { fallback } else { "OpenCode reported an error." }
+        return OcUpdate { kind: "error", text: msg, part_id: pid, session_id: session }
+    }
+    if ptype == "reasoning" || ptype == "thinking" || top_type == "reasoning" || top_type == "thinking" {
+        let rtext = if !ptext.is_empty() { ptext } else { jstr(obj, "text", "") }
+        if !rtext.is_empty() {
+            return OcUpdate { kind: "reasoning", text: rtext, part_id: pid, session_id: session }
+        }
+    }
+    if ptype == "text" || top_type == "text" || (top_type == "message.part.updated" && !ptext.is_empty()) {
+        if !ptext.is_empty() {
+            return OcUpdate { kind: "text", text: ptext, part_id: pid, session_id: session }
+        }
+        if top_type == "text" {
+            return OcUpdate { kind: "text", text: jstr(obj, "text", ""), part_id: pid, session_id: session }
+        }
+    }
+    if top_type == "tool_use" || top_type == "tool" || ptype == "tool" {
+        let tool = if ptool.is_empty() { "tool".clone() } else { ptool.clone() }
+        let tstatus = "running".clone()
+        let tdetail = "".clone()
+        if obj.get_view("part") is .Some(pv) {
+            let (st, dt) = tool_state_fields(pv)
+            tstatus = st
+            tdetail = dt
+        } else if obj.get_view("properties") is .Some(props) {
+            if props.get_view("part") is .Some(pv) {
+                let (st, dt) = tool_state_fields(pv)
+                tstatus = st
+                tdetail = dt
+            }
+        }
+        return OcUpdate { kind: "tool", text: tool, part_id: pid, session_id: session, status: tstatus, detail: tdetail }
+    }
+    if !session.is_empty() {
+        return OcUpdate { kind: "session", text: "", part_id: pid, session_id: session }
+    }
+    OcUpdate {}
+}
+
+fn cache_dir() -> str needs { std.sys.Env, std.sys.Fs } {
+    let home = std.sys.Env.var("HOME") ?? "/tmp"
+    let dir = std.path.join(home, ".cache/ardia-companion")
+    let _ = try { std.sys.Fs.make_dir_all(dir)?; () } catch { std.sys.IoError { .. } => () }
+    dir
+}
+
+/// Start a detached OpenCode turn. Output and errors go into files under the cache dir; the
+/// `done` file receives the shell's exit status once OpenCode finishes.
+pub fn start_chat(model: str, prompt: str, seq: u64, thinking: bool, files: Vec<str>, session_id: str) -> Option<ChatJob> needs {
+    std.sys.Process, std.sys.Env, std.sys.Fs,
+} {
+    start_chat_with(opencode_bin(), model, prompt, seq, thinking, files, session_id)
+}
+
+fn start_chat_with(program: str, model: str, prompt: str, seq: u64, thinking: bool, files: Vec<str>, session_id: str) -> Option<ChatJob> needs {
+    std.sys.Process, std.sys.Env, std.sys.Fs,
+} {
+    let dir = cache_dir()
+    let base = std.path.join(dir, "chat-${std.sys.Process.pid()}-${seq}")
+    let prompt_path = "${base}.prompt"
+    let out_path = "${base}.out"
+    let err_path = "${base}.err"
+    let done_path = "${base}.done"
+    let pid_path = "${base}.pid"
+    try { std.sys.write_text(prompt_path, prompt)? } catch {
+        std.sys.IoError { .. } => return .None
+    }
+    let script = r#"prog="$1"; model="$2"; prompt="$3"; out="$4"; err="$5"; donef="$6"; pidf="$7"; think="$8"; session="$9"; shift 9
+args=(run --format json --model "$model")
+if [ -n "$session" ]; then args+=(--session "$session"); fi
+if [ "$think" = "1" ]; then args+=(--thinking); fi
+for f in "$@"; do args+=(--file "$f"); done
+args+=(--auto "$(cat "$prompt")")
+echo $$ > "$pidf"
+"$prog" "${args[@]}" > "$out" 2> "$err" &
+child=$!
+trap 'kill -TERM "$child" 2>/dev/null; wait "$child" 2>/dev/null; echo 143 > "$donef"; exit 143' TERM INT
+wait "$child"
+status=$?
+trap - TERM INT
+echo $status > "$donef""#
+    let cmd = std.sys.command("/bin/bash")
+    std.sys.arg(mut cmd, "-c")
+    std.sys.arg(mut cmd, script)
+    std.sys.arg(mut cmd, "bash")
+    std.sys.arg(mut cmd, program)
+    std.sys.arg(mut cmd, model)
+    std.sys.arg(mut cmd, prompt_path)
+    std.sys.arg(mut cmd, out_path)
+    std.sys.arg(mut cmd, err_path)
+    std.sys.arg(mut cmd, done_path)
+    std.sys.arg(mut cmd, pid_path)
+    std.sys.arg(mut cmd, if thinking { "1" } else { "0" })
+    std.sys.arg(mut cmd, session_id)
+    for i in 0..files.len() {
+        std.sys.arg(mut cmd, files[i])
+    }
+    let opts: std.sys.SpawnOptions = std.sys.SpawnOptions.piped()
+    opts.detached = true
+    let child = try { std.sys.spawn_io(cmd, opts)? } catch {
+        std.sys.IoError { .. } => return .None
+    }
+    match std.sys.IoChild.detach(move child) {
+        .Ok { value: _ } => .Some(ChatJob { out_path, err_path, done_path, pid_path }),
+        .Err { error: std.sys.IoDetachError { child: leftover, error: _ } } => {
+            std.sys.IoChild.abort(move leftover)
+            .None
+        }
+    }
+}
+
+@derive(std.Json)
+struct UnslothChatRequest {
+    model: str = ""
+    prompt: str = ""
+    thinking: str = "auto"
+    files: Vec<str> = []
+    vision: bool = false
+}
+
+/// Start a detached direct Unsloth Studio turn through the local bridge script.
+pub fn start_unsloth_chat(model: str, prompt: str, seq: u64, thinking: str, files: Vec<str>, vision: bool) -> Option<ChatJob> needs {
+    std.sys.Process, std.sys.Env, std.sys.Fs,
+} {
+    let bridge = unsloth_bridge_path()
+    if bridge.is_empty() { return .None }
+    let dir = cache_dir()
+    let base = std.path.join(dir, "unsloth-${std.sys.Process.pid()}-${seq}")
+    let request_path = "${base}.request"
+    let out_path = "${base}.out"
+    let err_path = "${base}.err"
+    let done_path = "${base}.done"
+    let pid_path = "${base}.pid"
+    let request = UnslothChatRequest { model: model.clone(), prompt: prompt.clone(), thinking: thinking.clone(), files: files.clone(), vision }
+    let text = std.json.encode(request)
+    try { std.sys.write_text(request_path, text)? } catch {
+        std.sys.IoError { .. } => return .None
+    }
+    let script = r#"bridge="$1"; req="$2"; out="$3"; err="$4"; donef="$5"; pidf="$6"
+echo $$ > "$pidf"
+/usr/bin/python3 "$bridge" chat "$req" > "$out" 2> "$err" &
+child=$!
+trap 'kill -TERM "$child" 2>/dev/null; wait "$child" 2>/dev/null; echo 143 > "$donef"; exit 143' TERM INT
+wait "$child"
+status=$?
+trap - TERM INT
+echo $status > "$donef""#
+    let cmd = std.sys.command("/bin/bash")
+    std.sys.arg(mut cmd, "-c")
+    std.sys.arg(mut cmd, script)
+    std.sys.arg(mut cmd, "bash")
+    std.sys.arg(mut cmd, bridge)
+    std.sys.arg(mut cmd, request_path)
+    std.sys.arg(mut cmd, out_path)
+    std.sys.arg(mut cmd, err_path)
+    std.sys.arg(mut cmd, done_path)
+    std.sys.arg(mut cmd, pid_path)
+    let opts: std.sys.SpawnOptions = std.sys.SpawnOptions.piped()
+    opts.detached = true
+    let child = try { std.sys.spawn_io(cmd, opts)? } catch {
+        std.sys.IoError { .. } => return .None
+    }
+    match std.sys.IoChild.detach(move child) {
+        .Ok { value: _ } => .Some(ChatJob { out_path, err_path, done_path, pid_path }),
+        .Err { error: std.sys.IoDetachError { child: leftover, error: _ } } => {
+            std.sys.IoChild.abort(move leftover)
+            .None
+        }
+    }
+}
+
+/// Send SIGTERM to the wrapper shell; its trap forwards SIGTERM to OpenCode and writes the done status.
+pub fn stop_chat(job: ChatJob) -> bool needs { std.sys.Process, std.sys.Fs } {
+    if job.pid_path.is_empty() { return false }
+    let exists = try { std.sys.Fs.exists(job.pid_path)? } catch { std.sys.IoError { .. } => false }
+    if !exists { return false }
+    let text = try { std.sys.Fs.read_text(job.pid_path)? } catch {
+        std.sys.IoError { .. } => return false
+        std.Malformed {} => return false
+    }
+    let pid = text.trim().clone()
+    if pid.is_empty() { return false }
+    let cmd = std.sys.command("/bin/kill")
+    std.sys.arg(mut cmd, "-TERM")
+    std.sys.arg(mut cmd, pid)
+    let out: std.sys.Output = try { std.sys.Process.run_status(cmd)? } catch {
+        std.sys.IoError { .. } => return false
+    }
+    match out.status {
+        .Code { code } => code == 0u8
+        _ => false
+    }
+}
+
+pub fn read_chat_output(job: ChatJob) -> str needs { std.sys.Fs } {
+    let bytes = try { std.sys.Fs.read(job.out_path)? } catch { std.sys.IoError { .. } => return "" }
+    std.text.from_utf8_lossy(bytes.view_of())
+}
+
+pub fn read_chat_error(job: ChatJob) -> str needs { std.sys.Fs } {
+    let text = try { std.sys.Fs.read_text(job.err_path)? } catch {
+        std.sys.IoError { .. } => return ""
+        std.Malformed {} => return ""
+    }
+    text.trim().clone()
+}
+
+/// `Some(exit_code_text)` once the wrapper shell wrote its exit status.
+pub fn read_chat_done(job: ChatJob) -> Option<str> needs { std.sys.Fs } {
+    let exists = try { std.sys.Fs.exists(job.done_path)? } catch { std.sys.IoError { .. } => false }
+    if !exists { return .None }
+    let text = try { std.sys.Fs.read_text(job.done_path)? } catch {
+        std.sys.IoError { .. } => return .Some("1")
+        std.Malformed {} => return .Some("1")
+    }
+    let code = text.trim()
+    if code.is_empty() { return .None }
+    .Some(code.clone())
+}
+
+/// Number of complete newline-terminated lines in `text`.
+pub fn complete_line_count(text: str) -> u64 {
+    let n = 0
+    for i in 0..text.len() {
+        if text.byte(i) == 10u8 { n += 1 }
+    }
+    n
+}
+
+test "parse_oc_line reads text, tool, error and session events" {
+    let t = parse_oc_line(r#"{"type":"text","sessionID":"s1","part":{"id":"p1","type":"text","text":"Hello"}}"#)
+    assert t.kind == "text" && t.text == "Hello" && t.part_id == "p1" && t.session_id == "s1"
+    let u = parse_oc_line(r#"{"type":"message.part.updated","properties":{"part":{"id":"p2","type":"text","text":"World"}}}"#)
+    assert u.kind == "text" && u.text == "World" && u.part_id == "p2"
+    let think = parse_oc_line(r#"{"type":"reasoning","sessionID":"s1","part":{"id":"p3","type":"reasoning","text":"hmm"}}"#)
+    assert think.kind == "reasoning" && think.text == "hmm" && think.part_id == "p3"
+    let tool = parse_oc_line(r#"{"type":"tool_use","part":{"type":"tool","tool":"browser_repl"}}"#)
+    assert tool.kind == "tool" && tool.text == "browser_repl"
+    let err = parse_oc_line(r#"{"type":"error","error":{"message":"boom"}}"#)
+    assert err.kind == "error" && err.text == "boom"
+    let s = parse_oc_line(r#"{"sessionID":"abc"}"#)
+    assert s.kind == "session" && s.session_id == "abc"
+    assert parse_oc_line("").kind.is_empty()
+}
+
+test "parse_oc_line reads tool state status and detail" {
+    let done = parse_oc_line(r#"{"type":"tool_use","part":{"type":"tool","tool":"list_tabs","id":"t1","state":{"status":"completed","title":"Listed tabs","output":"Found 2"}}}"#)
+    assert done.kind == "tool" && done.text == "list_tabs" && done.part_id == "t1"
+    assert done.status == "completed" && done.detail.contains("Listed tabs") && done.detail.contains("Found 2")
+    let failed = parse_oc_line(r#"{"type":"tool","part":{"type":"tool","tool":"read_tab","state":{"status":"error","error":"nope"}}}"#)
+    assert failed.kind == "tool" && failed.status == "error" && failed.detail == "nope"
+    let shell = parse_oc_line(r#"{"type":"tool_use","part":{"type":"tool","tool":"shell","id":"t2","state":{"status":"completed","input":{"command":"ls -la"},"output":"README.md"}}}"#)
+    assert shell.kind == "tool" && shell.detail.contains("ls -la") && shell.detail.contains("README.md")
+}
+
+test "complete_line_count counts newline bytes" {
+    assert complete_line_count("") == 0u64
+    assert complete_line_count("a\nb\n") == 2u64
+    assert complete_line_count("a\nb") == 1u64
+}
+
+test "apply_chat_line streams deltas and keeps tool and error events" {
+    let s = App {}
+    apply_chat_line(mut s, r#"{"type":"message.part.updated","properties":{"part":{"id":"p1","type":"text","text":"Hel"}}}"#)
+    apply_chat_line(mut s, r#"{"type":"message.part.updated","properties":{"part":{"id":"p1","type":"text","text":"Hello"}}}"#)
+    assert s.messages.len() == 1u64
+    assert s.messages[0].text == "Hello"
+    apply_chat_line(mut s, r#"{"type":"tool_use","part":{"type":"tool","tool":"browser_repl"}}"#)
+    assert s.last_tool == "browser_repl"
+    apply_chat_line(mut s, r#"{"type":"error","error":{"message":"boom"}}"#)
+    assert s.messages.len() == 2u64 && s.messages[1].error
+    assert s.messages[1].text == "OpenCode reported an error." && s.messages[1].detail == "boom"
+}
+
+test "start_chat_with runs a detached command and writes output and exit code" {
+    provide { std.sys.Host } {
+        let files: Vec<str> = ["/tmp/example.png"]
+        let job = start_chat_with("/bin/echo", "test-model", "hello prompt", 9991, true, files, "sess-1")
+        let .Some(j) = job else { assert false; return }
+        let waited = 0u64
+        while waited < 40u64 && read_chat_done(j) is .None {
+            let _ = try { std.sys.Process.run_status(sleep_command())?; () } catch { std.sys.IoError { .. } => () }
+            waited += 1u64
+        }
+        assert read_chat_done(j) == .Some("0")
+        let out = read_chat_output(j)
+        assert out.contains("test-model")
+        assert out.contains("--thinking")
+        assert out.contains("--file")
+        assert out.contains("/tmp/example.png")
+        assert out.contains("--session")
+        assert out.contains("sess-1")
+    }
+}
+
+test "stop_chat terminates a running job and writes stopped status" {
+    provide { std.sys.Host } {
+        let script = "/tmp/opencode/ac-stop-test.sh"
+        let _ = try { std.sys.Fs.make_dir_all("/tmp/opencode")? } catch { std.sys.IoError { .. } => () }
+        let _ = try { std.sys.write_text(script, "#!/bin/sh\nsleep 10\n")? } catch { std.sys.IoError { .. } => () }
+        let chmod_cmd = std.sys.command("/bin/chmod")
+        std.sys.arg(mut chmod_cmd, "+x")
+        std.sys.arg(mut chmod_cmd, script)
+        let _ = try { std.sys.Process.run_status(chmod_cmd)?; () } catch { std.sys.IoError { .. } => () }
+        let files: Vec<str> = []
+        let job = start_chat_with(script, "test-model", "hello prompt", 9992, false, files, "")
+        let .Some(j) = job else { assert false; return }
+        let waited = 0u64
+        while waited < 60u64 && !try { std.sys.Fs.exists(j.pid_path)? } catch { std.sys.IoError { .. } => false } {
+            let _ = try { std.sys.Process.run_status(sleep_command())?; () } catch { std.sys.IoError { .. } => () }
+            waited += 1u64
+        }
+        assert try { std.sys.Fs.exists(j.pid_path)? } catch { std.sys.IoError { .. } => false }
+        assert stop_chat(j)
+        let stopped = 0u64
+        while stopped < 60u64 && read_chat_done(j) is .None {
+            let _ = try { std.sys.Process.run_status(sleep_command())?; () } catch { std.sys.IoError { .. } => () }
+            stopped += 1u64
+        }
+        assert read_chat_done(j) == .Some("143")
+    }
+}
+
+fn sleep_command() -> std.sys.Command {
+    let cmd = std.sys.command("/bin/sh")
+    std.sys.arg(mut cmd, "-c")
+    std.sys.arg(mut cmd, "sleep 0.05")
+    cmd
+}
