@@ -8,7 +8,7 @@
 [![Local model: MiniCPM](https://img.shields.io/badge/local%20model-MiniCPM%20%2B%20Strata-D7B9FF)](https://github.com/OpenBMB/MiniCPM)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
-![Ardia Companion demo: a floating Blood desktop chat beside Ardia showing a local MiniCPM tool loop with observe and apply calls](docs/assets/demo.png)
+![Ardia Companion demo: a floating Blood desktop chat showing a local MiniCPM observe/apply loop and the 48x196 edge notch side pill](docs/assets/demo.png)
 
 Ardia Companion is a fun open alpha experiment. It puts a small native desktop chat next to
 Ardia and lets a model actually drive the browser, not just talk about it.
@@ -32,8 +32,9 @@ GPU.
 
 ## Features
 
-- **Floating desktop window:** free-floating native Blood UI with a custom borderless X11 shim,
-  edge and corner resizing, maximize, minimize, notch mode, and `Ctrl+Alt+Space`.
+- **Floating desktop window + edge notch:** free-floating native Blood UI with borderless X11
+  shim, edge and corner resizing, maximize, minimize, and a spring-loaded 48x196 side notch
+  that docks the whole app to a live tabs + CPU/RAM/GPU pill. Restore with a click or `Ctrl+Alt+Space`.
 - **Two-tool browser API:** `observe` returns bounded workspace and page state with evidence
   anchors. `apply` takes validated typed operations for tabs, groups, windows, splits,
   bookmarks, page actions, and media, with per-op receipts and `$0.field` references.
@@ -83,7 +84,7 @@ and at most one write, and the local path is tuned for a 4 GB GPU.
 - [Design](DESIGN.md): visual system and motion decisions.
 - [Tooling plan](TOOLING_PLAN.md): `observe` and `apply` contract.
 - [Task list](TASKS.md) and [changelog](CHANGELOG.md).
-- [Raw app capture](docs/assets/demo-window.png) and [hero demo](docs/assets/demo.png).
+- [Raw app capture](docs/assets/demo-window.png), [edge notch crop](docs/assets/notch.png), and [hero demo](docs/assets/demo.png).
 
 ## Credits
 

@@ -213,6 +213,8 @@ Back to [README](../README.md). See also [Setup](SETUP.md), [Design](../DESIGN.m
 
 ## Window controls
 
+![Edge notch mode showing 27 tabs and live CPU, RAM, and GPU metrics](assets/notch.png)
+
 - **Window controls**: new chat and hamburger menu icons at top right; close, minimize, notch,
   maximize, and pin icons at top left. The window is free-floating and remembers its position:
   drag the header title area to move it, or use the header maximize/restore control, which

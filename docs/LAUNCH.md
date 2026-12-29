@@ -8,8 +8,9 @@ posts as a fun build log and demo, not as a finished product.
 - Hero demo: `docs/assets/demo.png` (1600x900 PNG, live app capture composed on a dark
   editorial background).
 - Raw app window: `docs/assets/demo-window.png` (500x860 PNG, unedited live capture).
-- Suggested alt text for the hero: `Ardia Companion floating desktop chat beside Ardia,
-  showing a local MiniCPM tool loop with observe and apply calls`.
+- Edge notch crop: `docs/assets/notch.png` (actual 48x196 notch capture with transparent corners).
+- Suggested alt text for the hero: `Ardia Companion floating Blood desktop chat showing a local
+  MiniCPM observe/apply tool loop and the 48x196 edge notch side pill`.
 
 The screenshots use only demo data: one `example.com` tab, one short conversation, and no
 personal tab titles or account details.
@@ -21,8 +22,9 @@ personal tab titles or account details.
 3. Ask: `Open https://example.com in a new tab and report the new tab id from the apply receipt.`
 4. Show the two tool rows: `ardia-companion_observe`, then `ardia-companion_apply`.
 5. Let the final receipt land. Stop. Do not re-observe after success.
-6. Optional closing beat: show Settings or restart to prove the local model path is offline
-   from paid APIs, and show the footer `OpenCode · Ready` state.
+6. Optional closing beat: hit the header notch button to spring the window into the right-edge
+   48x196 live pill, show the tabs + CPU/RAM/GPU readout, then click the pill to restore.
+7. Optional settings beat: show the local model picker and footer `OpenCode · Ready` state.
 
 Capture from the running app, crop to the actual window or 16:9 canvas, keep the frame quiet,
 and avoid personal tabs, email addresses, tokens, or API keys.
@@ -35,7 +37,7 @@ and avoid personal tabs, email addresses, tokens, or API keys.
   GitHub and social previews.
 - Put the visual proof near the top of the README with descriptive alt text and a relative
   image path.
-- Keep the hero under 300 KB and keep the raw capture in the repo for reuse.
+- Keep the hero around 400 KB and keep the raw capture and notch crop in the repo for reuse.
 - A short GIF or video works well after the still image, but a strong still is the minimum.
 
 ## GitHub repository metadata
