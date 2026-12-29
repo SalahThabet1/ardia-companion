@@ -21,7 +21,7 @@ pub const TOOLS: [ToolDef; 2] = [
     },
     ToolDef {
         name: "apply"
-        description: "Apply an ordered plan of typed browser operations with static preflight validation, optional dry_run, sequential execution, per-op receipts, created refs ($0.group/$0.tabs/etc.), partial/unknown status and resulting state summary. Families: tab, group, window, split, bookmark, page, media."
+        description: "Apply an ordered plan of typed browser operations with static preflight validation, optional dry_run, sequential execution, per-op receipts, created refs ($0.group/$0.tabs/etc.), partial/unknown status and resulting state summary. Families: tab, group, window, split, bookmark, page, media. Strict field rules: use exact op names and only that op's fields. tab.move uses group (never parent or container); tab.pin uses as row|tile; group.create takes tabs to add tabs; group.update never takes tabs/tabs_shown; group.pin takes group only; split.create takes tabs (2-3) and orientation; media.seek takes seconds and relative (no page.seek, value, or ms); page.highlight|reveal use ref|selector|text_quote from observed blocks. Use $0.field for earlier op results. Emit complete plans and stop after a successful receipt."
         schema: APPLY_SCHEMA
     },
 ]

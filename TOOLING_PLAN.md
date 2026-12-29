@@ -36,6 +36,8 @@ Operation families and canonical operation names:
 
 Plan semantics: static validation first, execute in order, stop on first failure, no rollback, authoritative receipt with updated state digest, no blind retry after unknown outcome.
 
+Field rules are enforced in the tool description and the system prompt: use exact operation names and only that operation's fields. Examples: `tab.move` uses `group` (never `parent` or `container`), `tab.pin` accepts `as: "row"|"tile"`, `group.update` never takes `tabs`/`tabs_shown`, `group.pin` takes only `group`, `split.create` takes 2 or 3 `tabs` plus `orientation`, `media.seek` takes `seconds` and `relative`, and there is no `page.seek`. A successful receipt is final; fix a validation error in at most one follow-up `apply` call.
+
 Page write operations accept evidence anchors from `observe` so `page.highlight` and `page.reveal` act on the observed block rather than a guessed selector. `page.observe` supports the same bounded block output as the top-level observe call.
 
 ## Proactive watcher

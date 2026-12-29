@@ -99,6 +99,7 @@ Based on the chat assistant UX review subagent report. Work proceeds one item at
 - [x] 69. Update the model prompt to the one-read/one-write loop with typed reasons for extra calls.
 - [x] 70. Add the proactive YouTube watcher and compact insight popup/card with configurable key points or comment summaries, dismissed per video.
 - [x] 71. Add the standalone `tool_contract_check.py` contract check and reference fixture for built `--tools` output.
+- [x] 72. Add strict per-op field rules and authoritative-receipt prompting, `strata` provider labeling, and a restricted `companion-local` OpenCode agent for local MiniCPM tool calls.
 
 ## Already in place
 

@@ -164,11 +164,13 @@ level, and streams answers from OpenCode using the Ardia MCP server or `ardia` C
   and so on), persisted, and passed as `--model provider/model#level` with `--thinking`.
 - **Model selection**: the composer-adjacent model chip opens an anchored popover without a scrim,
   populated by OpenCode and the local Unsloth Studio server. Provider groups use readable
-  headings (`OpenCode Go`, `Unsloth Studio`, and so on); rows show short names, Unsloth rows
-  add local metadata and a Loaded state only where useful, and the current model has a check.
-  Search is case-insensitive, Up/Down/Enter/Tab work, and the footer Reload icon refreshes both
-  sources. Direct Unsloth turns stream reasoning and text and use the selected model's
-  reasoning levels; browser tool execution stays with OpenCode models.
+  headings (`OpenCode Go`, `Strata Local`, `Unsloth Studio`, and so on); rows show short names,
+  Unsloth rows add local metadata and a Loaded state only where useful, and the current model
+  has a check. Search is case-insensitive, Up/Down/Enter/Tab work, and the footer Reload icon
+  refreshes both sources. Direct Unsloth turns stream reasoning and text and use the selected
+  model's reasoning levels; browser tool execution stays with OpenCode models. Strata models
+  run through OpenCode with the `companion-local` agent so only `observe` and `apply` are
+  exposed to the local model.
 - **Hamburger menu and settings**: the header menu opens a compact top-end popover with New
   chat, Recent chats, Settings, Quality check, and an error-tone Clear chat row, with keyboard
   focus trapping. Settings has General (language, pin, shortcut reference), Connections (Ardia,
@@ -196,7 +198,9 @@ level, and streams answers from OpenCode using the Ardia MCP server or `ardia` C
   prompt: `observe` (read-only workspace/page state) and `apply` (ordered write plan). The
   default loop is one `observe` call, reasoning, then zero or one `apply` call; extra calls
   carry a typed reason such as `expand_truncated`, `disambiguate`, or `refresh_stale`.
-  Legacy `--call` names remain internal compatibility aliases.
+  The prompt and `apply` description carry strict per-op field rules, and a successful receipt
+  is final: do not re-observe to verify. Legacy `--call` names remain internal compatibility
+  aliases.
 - **Evidence anchors and highlights**: `observe` blocks carry stable evidence anchors (ref,
   selector, text quote, frame, bbox, snapshot generation) and exact-text search returns
   matching blocks with context. `page.highlight` and `page.reveal` act on those anchors
@@ -305,14 +309,55 @@ It requires valid JSON with exactly `observe` and `apply`, strict schemas
 families. The check needs no live Ardia browser. Legacy `--call` aliases such as `list_tabs`
 and `read_tab` remain internal compatibility only.
 
-OpenCode config for the companion's own MCP server (optional):
+OpenCode config for the companion's own MCP server (required for browser tool calls through
+OpenCode):
 
 ```json
 "ardia-companion": {
   "type": "local",
-  "command": ["/home/salah/00_Projects/ardia-companion/ardia-companion", "--mcp"]
+  "command": ["/home/salah/00_Projects/ardia-companion/ardia-companion", "--mcp"],
+  "enabled": true,
+  "codemode": false
 }
 ```
+
+`codemode: false` makes OpenCode send the two tools to the model directly as
+`ardia-companion_observe` and `ardia-companion_apply` instead of hiding them behind the
+`execute` tool. Local models need that direct tool catalog.
+
+For a local Strata model, add the provider and a restricted OpenCode agent:
+
+```json
+"provider": {
+  "strata": {
+    "npm": "@ai-sdk/openai-compatible",
+    "name": "Strata Local",
+    "options": { "baseURL": "http://127.0.0.1:8080/v1", "apiKey": "sk-local-strata" },
+    "models": {
+      "minicpm5-15b-a2.5b-q4_k_m": {
+        "name": "MiniCPM5 15B-A2.5B",
+        "limit": { "context": 65536, "output": 8192 }
+      }
+    }
+  }
+},
+"agents": {
+  "companion-local": {
+    "mode": "primary",
+    "model": { "providerID": "strata", "model": "minicpm5-15b-a2.5b-q4_k_m" },
+    "system": "You are Ardia Companion, a concise browser assistant. Use only the observe and apply tools.",
+    "permissions": [
+      { "action": "*", "resource": "*", "effect": "deny" },
+      { "action": "ardia-companion_observe", "resource": "*", "effect": "allow" },
+      { "action": "ardia-companion_apply", "resource": "*", "effect": "allow" }
+    ]
+  }
+}
+```
+
+Set `model=strata/minicpm5-15b-a2.5b-q4_k_m` in `~/.config/ardia-companion/config`. The
+companion passes `--agent companion-local` for `strata/...` models, keeping their prompt small
+and limiting tool calls to `observe` and `apply`.
 
 Inside the window, OpenCode receives the `ardia` skill (`ardia --skill` / `ardia skills get`)
 embedded in its system prompt, plus the companion's tool definitions. The skill is the source
@@ -334,6 +379,8 @@ closing a pinned tab only unloads it, so removing a pinned tab or pinned-group i
   read from `~/.config/opencode/opencode.json` `provider.unsloth.options.baseURL`.
 - `ARDIA_COMPANION_UNSLOTH_KEY` / `UNSLOTH_STUDIO_API_KEY`: override the Unsloth API key;
   otherwise read from the same OpenCode provider config.
+- `model=provider/model` in `~/.config/ardia-companion/config`: selected OpenCode model;
+  `strata/...` selects the local Strata agent.
 - `lang=en|ar` in `~/.config/ardia-companion/config`: UI language, also toggled in-app.
 - `ARDIA_BIN`: `ardia` CLI path (default `/usr/bin/ardia`).
 - Wayland global summon reads `/dev/input/event*`; the user needs read access (typically the

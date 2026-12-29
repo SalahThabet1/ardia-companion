@@ -174,6 +174,10 @@ pub fn start_chat(model: str, prompt: str, seq: u64, thinking: bool, files: Vec<
     start_chat_with(opencode_bin(), model, prompt, seq, thinking, files, session_id)
 }
 
+pub fn opencode_agent_for(model: str) -> str {
+    if model.starts_with("strata/") { "companion-local".clone() } else { "".clone() }
+}
+
 fn start_chat_with(program: str, model: str, prompt: str, seq: u64, thinking: bool, files: Vec<str>, session_id: str) -> Option<ChatJob> needs {
     std.sys.Process, std.sys.Env, std.sys.Fs,
 } {
@@ -187,8 +191,9 @@ fn start_chat_with(program: str, model: str, prompt: str, seq: u64, thinking: bo
     try { std.sys.write_text(prompt_path, prompt)? } catch {
         std.sys.IoError { .. } => return .None
     }
-    let script = r#"prog="$1"; model="$2"; prompt="$3"; out="$4"; err="$5"; donef="$6"; pidf="$7"; think="$8"; session="$9"; shift 9
+    let script = r#"prog="$1"; model="$2"; prompt="$3"; out="$4"; err="$5"; donef="$6"; pidf="$7"; think="$8"; session="$9"; agent="${10}"; shift 10
 args=(run --format json --model "$model")
+if [ -n "$agent" ]; then args+=(--agent "$agent"); fi
 if [ -n "$session" ]; then args+=(--session "$session"); fi
 if [ "$think" = "1" ]; then args+=(--thinking); fi
 for f in "$@"; do args+=(--file "$f"); done
@@ -214,6 +219,7 @@ echo $status > "$donef""#
     std.sys.arg(mut cmd, pid_path)
     std.sys.arg(mut cmd, if thinking { "1" } else { "0" })
     std.sys.arg(mut cmd, session_id)
+    std.sys.arg(mut cmd, opencode_agent_for(model.clone()))
     for i in 0..files.len() {
         std.sys.arg(mut cmd, files[i])
     }
@@ -392,6 +398,29 @@ test "apply_chat_line streams deltas and keeps tool and error events" {
     apply_chat_line(mut s, r#"{"type":"error","error":{"message":"boom"}}"#)
     assert s.messages.len() == 2u64 && s.messages[1].error
     assert s.messages[1].text == "OpenCode reported an error." && s.messages[1].detail == "boom"
+}
+
+test "strata models select the companion-local OpenCode agent" {
+    assert opencode_agent_for("strata/minicpm5-15b-a2.5b-q4_k_m") == "companion-local"
+    assert opencode_agent_for("strata/minicpm5-15b-a2.5b-q4_k_m#high") == "companion-local"
+    assert opencode_agent_for("opencode-go/deepseek-v4.1-flash").is_empty()
+}
+
+test "start_chat_with passes the companion-local agent for strata models" {
+    provide { std.sys.Host } {
+        let files: Vec<str> = []
+        let job = start_chat_with("/bin/echo", "strata/minicpm5-15b-a2.5b-q4_k_m", "hello prompt", 9993, false, files, "")
+        let .Some(j) = job else { assert false; return }
+        let waited = 0u64
+        while waited < 40u64 && read_chat_done(j) is .None {
+            let _ = try { std.sys.Process.run_status(sleep_command())?; () } catch { std.sys.IoError { .. } => () }
+            waited += 1u64
+        }
+        assert read_chat_done(j) == .Some("0")
+        let out = read_chat_output(j)
+        assert out.contains("--agent")
+        assert out.contains("companion-local")
+    }
 }
 
 test "start_chat_with runs a detached command and writes output and exit code" {
