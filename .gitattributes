@@ -1,1 +1,10 @@
 * text=auto eol=lf
+
+# Blood is the application source. GitHub Linguist does not recognize the
+# .blood extension yet, so keep helper scripts and the X11 shim from being
+# counted as the repo's primary language.
+*.blood linguist-language=Blood
+*.blood linguist-detectable=true
+*.py linguist-detectable=false
+borderless.c linguist-detectable=false
+ardia-companion linguist-detectable=false

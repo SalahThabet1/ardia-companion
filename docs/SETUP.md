@@ -131,6 +131,14 @@ closing a pinned tab only unloads it, so removing a pinned tab or pinned-group i
 - Wayland global summon reads `/dev/input/event*`; the user needs read access (typically the
   `input` group). Without it, X11/XWayland still supports XGrabKey while an X11 window is focused.
 
+## GitHub language display
+
+The application source is Blood. GitHub Linguist does not list the `.blood` extension yet
+(upstream Linguist PRs for Blood are still open), so GitHub otherwise falls back to counting
+the helper Python files and the C X11 borderless shim. `.gitattributes` marks those support
+files as non-detectable and adds the future-facing `*.blood linguist-language=Blood` rule.
+Once Linguist ships Blood support, the repository language bar will show Blood automatically.
+
 ## Project files
 
 - `main.blood`: window shell, layout, modal flows, input/update logic, CLI entry.
