@@ -134,6 +134,37 @@ reserved for reasoning and the thinking control. Neutral surfaces carry hierarch
   stays instant.
 - Inline images load asynchronously with Pillow in a detached helper, capped at 12 MiB,
   24 megapixels, and 720px output. Raw bytes stay out of conversation JSON.
+- YouTube insight popup: a compact tonal card anchored above the composer or near the active
+  media pill, with the timestamp in Source Code Pro, one plain-language insight, and quiet
+  Seek and Highlight actions. It never covers the composer or replaces the conversation, and
+  Close dismisses it for the current video.
+
+## Tool Architecture
+
+The companion exposes two MCP and CLI tools over the same schema definitions printed by
+`--tools`:
+
+- `observe` is read-only and returns one bounded snapshot of workspace state (windows,
+  profiles, tabs, groups, bookmarks and folders, splits, media) plus the selected page mode:
+  `off`, `summary`, `blocks`, or `media`. Blocks carry stable evidence anchors (ref,
+  selector, text quote, frame, bbox, snapshot generation), exact text search returns matching
+  blocks with context, and output declares `truncated`/`coverage` signals with an
+  `observation_id`.
+- `apply` takes an ordered write plan validated statically before execution. Operations cover
+  tabs, groups, windows, splits, bookmarks, page actions, and media. Each operation returns a
+  receipt; later operations can use `$op.field` references. A plan may carry `dry_run`,
+  `plan_id`, `observation_id`, and `because`. Execution stops on the first failure with no
+  rollback and no blind retry after an unknown outcome.
+
+The default agent loop is one `observe` call, reasoning, then zero or one `apply` call. Extra
+calls need a typed reason such as `expand_truncated`, `disambiguate`, `refresh_stale`,
+`reconcile_outcome`, or `approval_granted`. Page writes reuse anchors from the observation:
+`page.highlight` and `page.reveal` target an observed block rather than a guessed selector.
+
+The proactive YouTube watcher reads media state through `observe` and opens the insight popup
+with timestamp and evidence links when a playing video has an insight. Actions route through
+`apply` (`media.seek`, `page.highlight`, `page.reveal`), so proactive UI and chat edits share
+one validated write path.
 
 ## Window Morph Process
 

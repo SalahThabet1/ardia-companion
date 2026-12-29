@@ -1,0 +1,123 @@
+[
+  {
+    "name": "observe",
+    "description": "Read-only bounded observation of Ardia workspace state and page content with stable evidence anchors.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "page": {
+          "type": "string",
+          "enum": ["off", "summary", "blocks", "media"],
+          "description": "Page observation mode."
+        },
+        "tab": {
+          "type": "string",
+          "description": "Optional tab id to observe; defaults to the active tab."
+        },
+        "query": {
+          "type": "string",
+          "description": "Exact text search returning matching blocks with context."
+        },
+        "observation_id": {
+          "type": "string",
+          "description": "Optional previous observation id for refresh or stale checks."
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "apply",
+    "description": "Validate and execute one ordered write plan over tabs, groups, windows, splits, bookmarks, page actions, and media.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "ops": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "properties": {
+              "op": {
+                "type": "string",
+                "enum": [
+                  "tab.open",
+                  "tab.activate",
+                  "tab.close",
+                  "tab.pin",
+                  "tab.unpin",
+                  "tab.mute",
+                  "tab.unmute",
+                  "tab.sleep",
+                  "tab.wake",
+                  "tab.move",
+                  "tab.rename",
+                  "tab.icon",
+                  "tab.navigate",
+                  "tab.reload",
+                  "group.create",
+                  "group.update",
+                  "group.move",
+                  "group.pin",
+                  "group.unpin",
+                  "group.ungroup",
+                  "group.close",
+                  "group.delete",
+                  "window.create",
+                  "window.close",
+                  "window.focus",
+                  "window.merge",
+                  "window.switch_profile",
+                  "window.set_layout",
+                  "split.create",
+                  "split.separate",
+                  "split.remove_tab",
+                  "split.resize",
+                  "split.flip",
+                  "split.set_orientation",
+                  "bookmark.folder.create",
+                  "bookmark.add",
+                  "bookmark.move",
+                  "bookmark.update",
+                  "bookmark.remove",
+                  "page.click",
+                  "page.fill",
+                  "page.press",
+                  "page.navigate",
+                  "page.wait",
+                  "page.observe",
+                  "page.highlight",
+                  "page.reveal",
+                  "media.play",
+                  "media.pause",
+                  "media.seek"
+                ]
+              }
+            },
+            "required": ["op"],
+            "additionalProperties": false
+          }
+        },
+        "dry_run": {
+          "type": "boolean",
+          "description": "Validate and return planned receipts without writing."
+        },
+        "plan_id": {
+          "type": "string",
+          "description": "Optional caller-supplied plan identifier."
+        },
+        "observation_id": {
+          "type": "string",
+          "description": "Observation id used for stale-state checks and evidence anchors."
+        },
+        "because": {
+          "type": "string",
+          "description": "Typed or human reason for the plan or extra call."
+        }
+      },
+      "required": ["ops"],
+      "additionalProperties": false
+    }
+  }
+]

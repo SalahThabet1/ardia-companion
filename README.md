@@ -192,8 +192,22 @@ level, and streams answers from OpenCode using the Ardia MCP server or `ardia` C
   path field has focus.
 - **Open URL and copy URL**: tabs drawer actions open a URL modal or copy the active tab URL
   to the clipboard.
-- **Tool surface**: `list_tabs`, `read_tab`, `activate_tab`, `open_url`, `group_tabs` are
-  available via CLI, MCP stdio, and embedded in the model prompt.
+- **Tool surface**: the model uses two tools exposed via CLI, MCP stdio, and the embedded
+  prompt: `observe` (read-only workspace/page state) and `apply` (ordered write plan). The
+  default loop is one `observe` call, reasoning, then zero or one `apply` call; extra calls
+  carry a typed reason such as `expand_truncated`, `disambiguate`, or `refresh_stale`.
+  Legacy `--call` names remain internal compatibility aliases.
+- **Evidence anchors and highlights**: `observe` blocks carry stable evidence anchors (ref,
+  selector, text quote, frame, bbox, snapshot generation) and exact-text search returns
+  matching blocks with context. `page.highlight` and `page.reveal` act on those anchors
+  instead of guessed selectors.
+- **Comprehensive operations**: `apply` covers tabs, groups, windows, splits, bookmarks and
+  folders, page actions, and media playback with static preflight validation, per-op
+  receipts, `$op.field` references, optional `dry_run`, and stop-on-first-failure order.
+- **Proactive YouTube insight popup**: the YouTube watcher observes active media playback and
+  opens a compact insight popup/card with timestamp and evidence links when an insight is
+  available. It stays out of the conversation flow, can be dismissed for that video, and
+  routes actions such as `media.seek`, `page.highlight`, and `page.reveal` through `apply`.
 
 ## Files
 
@@ -203,6 +217,8 @@ level, and streams answers from OpenCode using the Ardia MCP server or `ardia` C
 - `config.blood`: persisted settings parsing, formatting, load, and save.
 - `mcp_server.blood`: MCP stdio server exposing the same tools (`--mcp`).
 - `favicon_helper.py`: favicon cache and fetch helper.
+- `tool_contract_check.py`: standalone contract check for built `observe`/`apply` tool JSON.
+- `tool_contract_fixture.json`: reference fixture for the expected tool schema output.
 - `metrics_helper.py`: parent-bound CPU/RAM/GPU sampler for the Ardia browser process tree.
 - `inline_image.py`: Markdown inline image fetch, decode, resize, and cache helper.
 - `fonts/`: Plus Jakarta Sans and Source Code Pro static instances plus OFL licenses.
@@ -260,14 +276,33 @@ so always-on-top unpinning and native window resizing work on GNOME Wayland. Set
 ```sh
 ardia-companion --help
 ardia-companion --tabs
-ardia-companion --tools                         # JSON tool definitions
-ardia-companion --call list_tabs '{}'
-ardia-companion --call read_tab '{"tab":"tab-..."}'
-ardia-companion --call activate_tab '{"tab":"tab-..."}'
-ardia-companion --call open_url '{"url":"https://example.com"}'
-ardia-companion --call group_tabs '{"name":"Work","tabs":["tab-1","tab-2"]}'
+ardia-companion --tools                         # observe and apply definitions as JSON
+ardia-companion --call observe '{"page":"summary"}'
+ardia-companion --call apply '{"ops":[{"op":"tab.open","url":"https://example.com"}]}'
 ardia-companion --mcp                           # MCP stdio server
+python3 tool_contract_check.py                  # validate ./ardia-companion-bin --tools
 ```
+
+`observe` is read-only and returns workspace state (windows, profiles, tabs, groups,
+bookmarks/folders, splits, media), page modes (`off`, `summary`, `blocks`, `media`),
+evidence anchors, bounded output with explicit truncation/coverage signals, and an
+`observation_id`. `apply` executes an ordered list of typed operations for tabs, groups,
+windows, splits, bookmarks, page actions, and media with preflight validation, per-op
+receipts, `$op.field` references, optional `dry_run`, `plan_id`, `observation_id`, and
+`because`. The model contract is one read, reasoning, and at most one write; repeated calls
+need an explicit reason.
+
+Run the standalone contract check after rebuilding:
+
+```sh
+python3 tool_contract_check.py ./ardia-companion-bin
+python3 tool_contract_check.py --tools-json /tmp/ardia-tools.json
+```
+
+It requires valid JSON with exactly `observe` and `apply`, strict schemas
+(`additionalProperties: false`), required properties, the page mode enum, and all operation
+families. The check needs no live Ardia browser. Legacy `--call` aliases such as `list_tabs`
+and `read_tab` remain internal compatibility only.
 
 OpenCode config for the companion's own MCP server (optional):
 

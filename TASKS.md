@@ -90,6 +90,16 @@ Based on the chat assistant UX review subagent report. Work proceeds one item at
 - [x] 63. Reduce spring duration by 25 percent and animate maximize and restore with the same closed-form springs.
 - [x] 64. Make notch-to-window restore springier with overshoot and remove geometry flicker by committing `ACFRAME` window moves with shape masks and merging slide animation size/origin configures with `ACSPRING`.
 
+## P8: Two-tool contract and proactive insights
+
+- [x] 65. Replace the public tool surface with `observe` (read-only) and `apply` (ordered write plan), keeping legacy `--call` names as internal compatibility aliases.
+- [x] 66. Combine workspace and page observation with page modes (`off`, `summary`, `blocks`, `media`), stable evidence anchors, exact-text search with context, bounds/truncation signals, and `observation_id`.
+- [x] 67. Cover tabs, groups, windows, splits, bookmarks/folders, page actions, and media in the `apply` operation enum with strict schemas, preflight validation, per-op receipts, `$op.field` references, and `dry_run`.
+- [x] 68. Add evidence-anchored `page.highlight` and `page.reveal` using observed refs, selectors, text quotes, frames, and snapshot generations.
+- [x] 69. Update the model prompt to the one-read/one-write loop with typed reasons for extra calls.
+- [x] 70. Add the proactive YouTube watcher and compact insight popup/card with timestamp and evidence links, dismissed per video.
+- [x] 71. Add the standalone `tool_contract_check.py` contract check and reference fixture for built `--tools` output.
+
 ## Already in place
 
 - [x] Restrained dark visual system and DESIGN.md
