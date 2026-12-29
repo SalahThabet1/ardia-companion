@@ -166,7 +166,9 @@ The prompt and `apply` description carry strict per-op field rules (`tab.move` u
 and stop instead of re-observing, and repair a validation error in at most one follow-up
 `apply` call. Local Strata models use a restricted OpenCode agent that exposes only the two
 companion tools, with `codemode: false` on the MCP server so the tools arrive as direct
-functions.
+functions. Their focused local prompt keeps the same loop and field rules, tells the model
+to use compact `observe` calls such as `page=off, include=["tabs"]`, and omits the long
+embedded skill and duplicate tool JSON.
 
 The proactive YouTube watcher detects newly opened YouTube video tabs, runs one background
 `observe` media read, and opens the insight popup with key points or a comment summary. It is

@@ -356,8 +356,9 @@ For a local Strata model, add the provider and a restricted OpenCode agent:
 ```
 
 Set `model=strata/minicpm5-15b-a2.5b-q4_k_m` in `~/.config/ardia-companion/config`. The
-companion passes `--agent companion-local` for `strata/...` models, keeping their prompt small
-and limiting tool calls to `observe` and `apply`.
+companion passes `--agent companion-local` for `strata/...` models, uses a focused local
+prompt with strict field rules and compact `observe` guidance instead of the long embedded
+skill and tool JSON, and limits tool calls to `observe` and `apply`.
 
 Inside the window, OpenCode receives the `ardia` skill (`ardia --skill` / `ardia skills get`)
 embedded in its system prompt, plus the companion's tool definitions. The skill is the source

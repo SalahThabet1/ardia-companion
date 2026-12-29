@@ -16,7 +16,7 @@ const APPLY_SCHEMA: str = r#"{"type":"object","properties":{"observation_id":{"t
 pub const TOOLS: [ToolDef; 2] = [
     ToolDef {
         name: "observe"
-        description: "Read-only observation of Ardia in one call: windows, profiles, tabs (with timestamps and ages), tab groups hierarchy, bookmarks tree/search, splits, media, and page content for the selected/active tab (page modes off/summary/blocks/media). Blocks keep refs, selectors, text quotes, frame, bbox and snapshot generation; text_query searches blocks with context. Bounded compact JSON with observation_id, domain versions, coverage and signals."
+        description: "Read-only observation of Ardia in one call: windows, profiles, tabs (with timestamps and ages), tab groups hierarchy, bookmarks tree/search, splits, media, and page content for the selected/active tab (page modes off/summary/blocks/media). Blocks keep refs, selectors, text quotes, frame, bbox and snapshot generation; text_query searches blocks with context. Bounded compact JSON with observation_id, domain versions, coverage and signals. For a compact tab list use page=off and include=[\"tabs\"]."
         schema: OBSERVE_SCHEMA
     },
     ToolDef {
