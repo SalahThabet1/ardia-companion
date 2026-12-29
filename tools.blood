@@ -1,6 +1,6 @@
 /// Browser tools the companion exposes over its CLI (`--tools`, `--call`) and MCP (`--mcp`).
-/// Each tool is a thin, documented wrapper over the `ardia` CLI so the model and the user see
-/// exactly what it can do.
+/// Model-facing surface: `observe` (one read) and `apply` (one ordered write plan).
+/// Legacy CLI/MCP command names stay callable internally for compatibility.
 namespace companion
 
 pub struct ToolDef {
@@ -9,37 +9,26 @@ pub struct ToolDef {
     pub schema: str
 }
 
-pub const TOOLS: [ToolDef; 5] = [
+const OBSERVE_SCHEMA: str = r#"{"type":"object","properties":{"tab":{"type":"string","description":"Tab id to inspect and act on; omit for the active tab"},"page":{"type":"string","enum":["off","summary","blocks","media"],"default":"summary","description":"Page content mode"},"max_tabs":{"type":"integer","minimum":1,"maximum":500,"default":100},"max_chars":{"type":"integer","minimum":512,"maximum":100000,"default":12000},"max_refs":{"type":"integer","minimum":1,"maximum":500,"default":120},"max_text_bytes":{"type":"integer","minimum":1024,"maximum":524288,"default":131072},"summary_max_chars":{"type":"integer","minimum":100,"maximum":8000,"default":1200},"text_query":{"type":"string","description":"Exact substring search over page blocks; results include context"},"context":{"type":"integer","minimum":0,"maximum":8,"default":2},"bookmark_query":{"type":"string"},"bookmark_profile":{"type":"string"},"bookmark_limit":{"type":"integer","minimum":1,"maximum":200,"default":50},"bookmark_depth":{"type":"integer","minimum":0,"maximum":8,"default":2},"max_media":{"type":"integer","minimum":1,"maximum":100,"default":20},"max_chapters":{"type":"integer","minimum":0,"maximum":100,"default":40},"max_segments":{"type":"integer","minimum":0,"maximum":500,"default":100},"max_comments":{"type":"integer","minimum":0,"maximum":50,"default":10},"include":{"type":"array","items":{"type":"string","enum":["windows","profiles","tabs","groups","bookmarks","splits","media","page"]}}},"additionalProperties":false}"#
+
+const APPLY_SCHEMA: str = r#"{"type":"object","properties":{"observation_id":{"type":"string"},"plan_id":{"type":"string"},"because":{"type":"string"},"dry_run":{"type":"boolean","default":false},"ops":{"type":"array","minItems":1,"maxItems":100,"items":{"type":"object","required":["op"],"properties":{"op":{"type":"string","enum":["tab.open","tab.activate","tab.close","tab.pin","tab.unpin","tab.mute","tab.unmute","tab.sleep","tab.wake","tab.move","tab.rename","tab.icon","tab.navigate","tab.reload","group.create","group.update","group.move","group.pin","group.unpin","group.ungroup","group.close","group.delete","window.create","window.close","window.focus","window.merge","window.switch_profile","window.set_layout","split.create","split.separate","split.remove_tab","split.resize","split.flip","split.set_orientation","bookmark.folder.create","bookmark.add","bookmark.move","bookmark.update","bookmark.remove","page.click","page.fill","page.press","page.navigate","page.wait","page.observe","page.highlight","page.reveal","media.play","media.pause","media.seek"]},"tab":{"type":"string"},"tabs":{"type":"array","items":{"type":"string"}},"group":{"type":"string"},"window":{"type":"string"},"profile":{"type":"string"},"parent":{"type":"string","description":"Group or folder; null clears parent"},"before":{"type":"string"},"after":{"type":"string"},"top":{"type":"boolean"},"pin":{"type":"string","description":"row, tile, or boolean"},"pinned":{"type":"boolean"},"unpin":{"type":"boolean"},"as":{"type":"string","enum":["row","tile"]},"url":{"type":"string"},"urls":{"type":"array","items":{"type":"string"}},"title":{"type":"string"},"name":{"type":"string"},"icon":{"type":"string","description":"Emoji, symbol:name, or null to reset"},"color":{"type":"string"},"collapsed":{"type":"boolean"},"layout":{"type":"string","enum":["sidebar","top"]},"private":{"type":"boolean"},"container":{"type":"string"},"tabs_shown":{"type":"boolean"},"split":{"type":"string"},"orientation":{"type":"string","enum":["horizontal","vertical"]},"sizes":{"type":"array","items":{"type":"number"},"minItems":2,"maxItems":3},"ids":{"type":"array","items":{"type":"string"},"minItems":1},"id":{"type":"string"},"index":{"type":"integer","minimum":0},"ref":{"type":"string"},"selector":{"type":"string"},"text":{"type":"string"},"text_quote":{"type":"string"},"value":{"type":"string"},"key":{"type":"string"},"code":{"type":"string"},"force":{"type":"boolean"},"button":{"type":"string"},"click_count":{"type":"integer"},"modifiers":{"type":"integer","minimum":0,"maximum":15},"clear":{"type":"boolean"},"submit":{"type":"boolean"},"timeout_ms":{"type":"integer"},"quiet_ms":{"type":"integer"},"ms":{"type":"integer"},"seconds":{"type":"number"},"relative":{"type":"boolean"},"mode":{"type":"string"},"max_refs":{"type":"integer"},"max_chars":{"type":"integer"},"text_query":{"type":"string"},"context":{"type":"integer"},"snapshot_gen":{"type":"integer"},"reveal":{"type":"boolean"},"bypass_cache":{"type":"boolean"}},"additionalProperties":true},"additionalProperties":false}}}"#
+
+pub const TOOLS: [ToolDef; 2] = [
     ToolDef {
-        name: "list_tabs"
-        description: "List every open tab in Ardia's regular windows (id, title, url, active, pinned)."
-        schema: r#"{"type":"object","properties":{},"additionalProperties":false}"#
+        name: "observe"
+        description: "Read-only observation of Ardia in one call: windows, profiles, tabs (with timestamps and ages), tab groups hierarchy, bookmarks tree/search, splits, media, and page content for the selected/active tab (page modes off/summary/blocks/media). Blocks keep refs, selectors, text quotes, frame, bbox and snapshot generation; text_query searches blocks with context. Bounded compact JSON with observation_id, domain versions, coverage and signals."
+        schema: OBSERVE_SCHEMA
     },
     ToolDef {
-        name: "read_tab"
-        description: "Read an Ardia tab as a compact accessibility snapshot. Omit tab to read the active tab."
-        schema: r#"{"type":"object","properties":{"tab":{"type":"string","description":"Tab id from list_tabs; omit for the active tab"},"max_refs":{"type":"integer","minimum":1,"maximum":400}},"additionalProperties":false}"#
-    },
-    ToolDef {
-        name: "activate_tab"
-        description: "Switch Ardia to a tab by id."
-        schema: r#"{"type":"object","properties":{"tab":{"type":"string"}},"required":["tab"],"additionalProperties":false}"#
-    },
-    ToolDef {
-        name: "open_url"
-        description: "Open a URL in a new Ardia tab and show it."
-        schema: r#"{"type":"object","properties":{"url":{"type":"string"}},"required":["url"],"additionalProperties":false}"#
-    },
-    ToolDef {
-        name: "group_tabs"
-        description: "Put one or more Ardia tabs into a named tab group."
-        schema: r#"{"type":"object","properties":{"name":{"type":"string"},"tabs":{"type":"array","items":{"type":"string"},"minItems":1}},"required":["name","tabs"],"additionalProperties":false}"#
+        name: "apply"
+        description: "Apply an ordered plan of typed browser operations with static preflight validation, optional dry_run, sequential execution, per-op receipts, created refs ($0.group/$0.tabs/etc.), partial/unknown status and resulting state summary. Families: tab, group, window, split, bookmark, page, media."
+        schema: APPLY_SCHEMA
     },
 ]
 
-/// JSON array of the tool definitions (`--tools` and the model prompt use this).
+/// JSON array of the exposed tool definitions (`--tools` and the model prompt use this).
 pub fn tools_json() -> str {
-    let out = std.text.with_capacity(2048)
+    let out = std.text.with_capacity(4096)
     out.push("[")
     for i in 0..TOOLS.len() {
         if i > 0 { out.push(",") }
@@ -55,12 +44,20 @@ pub fn tools_json() -> str {
     out
 }
 
-/// Find a tool by name.
+/// Find an exposed tool by name.
 pub fn tool_index(name: str) -> Option<u64> {
     for i in 0..TOOLS.len() {
         if TOOLS[i].name == name { return .Some(i) }
     }
     .None
+}
+
+fn is_legacy_tool(name: str) -> bool {
+    if name == "list_tabs" { return true }
+    if name == "read_tab" { return true }
+    if name == "activate_tab" { return true }
+    if name == "open_url" { return true }
+    name == "group_tabs"
 }
 
 @derive(std.Json)
@@ -85,6 +82,7 @@ pub struct CmdOut {
     pub ok: bool
     pub out: str
     pub err: str
+    pub code: u8 = 0u8
 }
 
 pub struct ToolOutcome {
@@ -153,13 +151,18 @@ fn run_command(program: str, args: [str], timeout_ns: u64) -> CmdOut needs { std
             ok: false
             out: ""
             err: "${std.sys.IoKind.message(kind)}: ${path}"
+            code: 255u8
         }
     }
     let ok = match out.status {
         .Code { code } => code == 0u8
         _ => false
     }
-    CmdOut { ok, out: out.stdout, err: out.stderr }
+    let code = match out.status {
+        .Code { code } => code
+        _ => 255u8
+    }
+    CmdOut { ok, out: out.stdout, err: out.stderr, code }
 }
 
 fn run_ardia(args: [str], timeout_ns: u64) -> CmdOut needs { std.sys.Process, std.sys.Env, std.sys.Fs } {
@@ -224,6 +227,3043 @@ fn json_escape(s: str) -> str {
     d.replace("\t", "\\t")
 }
 
+fn j_quote(s: str) -> str {
+    let out = std.text.with_capacity(s.len() + 2u64)
+    out.push("\"")
+    out.push(json_escape(s))
+    out.push("\"")
+    out
+}
+
+fn j_fld(k: str, raw: str) -> str {
+    let out = std.text.with_capacity(k.len() + raw.len() + 4u64)
+    out.push("\"")
+    out.push(k)
+    out.push("\":")
+    out.push(raw)
+    out
+}
+
+fn j_s(k: str, v: str) -> str { j_fld(k, j_quote(v)) }
+fn j_b(k: str, v: bool) -> str {
+    let raw = if v { "true" } else { "false" }
+    j_fld(k, raw)
+}
+fn j_u(k: str, v: u64) -> str { j_fld(k, "${v}") }
+fn j_i(k: str, v: i64) -> str { j_fld(k, "${v}") }
+fn j_f(k: str, v: f64) -> str { j_fld(k, "${v}") }
+
+fn j_arr(items: Vec<str>) -> str {
+    let out = std.text.with_capacity(items.len() * 16u64 + 2u64)
+    out.push("[")
+    for i in 0..items.len() {
+        if i > 0 { out.push(",") }
+        out.push(items[i])
+    }
+    out.push("]")
+    out
+}
+
+fn j_obj(fields: Vec<str>) -> str {
+    let out = std.text.with_capacity(fields.len() * 24u64 + 2u64)
+    out.push("{")
+    for i in 0..fields.len() {
+        if i > 0 { out.push(",") }
+        out.push(fields[i])
+    }
+    out.push("}")
+    out
+}
+
+fn j_strs(items: Vec<str>) -> Vec<str> {
+    let out = Vec.with_capacity<str>(items.len())
+    for i in 0..items.len() {
+        out.push(j_quote(items[i]))
+    }
+    out
+}
+
+fn field_present(v: std.json.Value, key: str) -> bool {
+    v.get_view(key).is_some()
+}
+
+fn key_allowed(k: str, allowed: [str]) -> bool {
+    for a in allowed {
+        if a == k { return true }
+    }
+    false
+}
+
+fn reject_unknown_keys(v: std.json.Value, allowed: [str]) -> str {
+    match v {
+        .Object { keys, .. } => {
+            for i in 0..keys.len() {
+                let k = keys.get(i)
+                if !key_allowed(k, allowed) {
+                    return "unknown field \"${k}\"".clone()
+                }
+            }
+            ""
+        }
+        _ => ""
+    }
+}
+
+fn str_list(v: std.json.Value, key: str) -> Vec<str> {
+    let out = Vec.new<str>()
+    if v.get_view(key) is .Some(x) {
+        match x {
+            .List { items } => {
+                for i in 0..items.len() {
+                    let item = items.get(i)
+                    if item.as_str() is .Some(s) { out.push(s.clone()) }
+                }
+            }
+            _ => ()
+        }
+    }
+    out
+}
+
+fn encode_raw_view(x: std.json.Value) -> str {
+    std.json.encode(x)
+}
+
+fn parse_json_root(text: str) -> Option<std.json.Value> {
+    let t = text.trim()
+    if t.is_empty() { return .None }
+    let v: std.json.Value = try { std.json.Value.parse(t)? } catch { std.json.Bad { .. } => return .None }
+    .Some(v)
+}
+
+fn hash_version(text: str) -> str {
+    let bytes = std.bytes.of_str(text)
+    let h = std.hash.fnv1a_from(std.hash.FNV_BASIS, bytes.view_of())
+    "${h}"
+}
+
+fn truncate_utf8(text: str, max: u64) -> str {
+    if text.len() <= max { return text.clone() }
+    let end = text.floor_char_boundary(max)
+    text[0..end].clone()
+}
+
+fn now_epoch_ms() -> u64 needs { std.sys.Process } {
+    let r = run_command("/bin/date", ["+%s%3N"], 1_000_000_000u64)
+    if r.ok {
+        let n = try { std.num.parse_u64(r.out.trim())? } catch { std.Malformed { .. } => 0u64, std.Overflow { .. } => 0u64 }
+        return n
+    }
+    0u64
+}
+
+fn observed_at_utc() -> str needs { std.sys.Process } {
+    let r = run_command("/bin/date", ["-u", "+%Y-%m-%dT%H:%M:%SZ"], 1_000_000_000u64)
+    if r.ok { r.out.trim().clone() } else { "".clone() }
+}
+
+fn time_ms_from(v: std.json.Value, keys: [str]) -> Option<u64> {
+    for k in keys {
+        if v.get_view(k) is .Some(x) {
+            if x.as_u64() is .Some(n) {
+                if n < 100_000_000_000u64 { return .Some(n * 1000u64) }
+                return .Some(n)
+            }
+            if x.as_i64() is .Some(n) {
+                if n <= 0i64 { return .Some(0u64) }
+                let u = n.to_u64()
+                if u < 100_000_000_000u64 { return .Some(u * 1000u64) }
+                return .Some(u)
+            }
+            if x.as_str() is .Some(s) {
+                let parsed = try { std.num.parse_u64(s.trim())? } catch { std.Malformed { .. } => 0u64, std.Overflow { .. } => 0u64 }
+                if parsed > 0u64 {
+                    if parsed < 100_000_000_000u64 { return .Some(parsed * 1000u64) }
+                    return .Some(parsed)
+                }
+            }
+        }
+    }
+    .None
+}
+
+fn age_from(now_ms: u64, ts_ms: u64) -> u64 {
+    if now_ms > ts_ms { now_ms - ts_ms } else { 0u64 }
+}
+
+fn count_items_at(v: std.json.Value, key: str) -> u64 {
+    if v.get_view(key) is .Some(x) {
+        match x {
+            .List { items } => return items.len()
+            _ => return 0u64
+        }
+    }
+    0u64
+}
+
+fn first_active_tab_id(tabs_json: str) -> str {
+    let root = match parse_json_root(tabs_json) {
+        .Some(v) => v
+        .None => return ""
+    }
+    match root {
+        .List { items } => {
+            for i in 0..items.len() {
+                let t = items.get(i)
+                if jbool(t, "active", false) { return jstr(t, "id", "").clone() }
+            }
+            if items.len() > 0u64 { return jstr(items.get(0u64), "id", "").clone() }
+        }
+        _ => ()
+    }
+    ""
+}
+
+// ---------------------------------------------------------------------------
+// observe
+// ---------------------------------------------------------------------------
+
+pub struct Fetch {
+    pub ok: bool = false
+    pub text: str = ""
+    pub error: str = ""
+}
+
+pub struct ObserveInput {
+    pub windows: Fetch = Fetch {}
+    pub profiles: Fetch = Fetch {}
+    pub tabs: Fetch = Fetch {}
+    pub groups: Fetch = Fetch {}
+    pub bookmarks: Fetch = Fetch {}
+    pub bookmark_search: Fetch = Fetch {}
+    pub splits: Fetch = Fetch {}
+    pub media: Fetch = Fetch {}
+    pub snapshot: Fetch = Fetch {}
+    pub page_media: Fetch = Fetch {}
+}
+
+pub struct ObserveArgs {
+    pub tab: str = ""
+    pub page: str = "summary"
+    pub max_tabs: u64 = 100u64
+    pub max_chars: u64 = 12000u64
+    pub max_refs: u64 = 120u64
+    pub max_text_bytes: u64 = 131072u64
+    pub summary_max_chars: u64 = 1200u64
+    pub text_query: str = ""
+    pub context: u64 = 2u64
+    pub bookmark_query: str = ""
+    pub bookmark_profile: str = ""
+    pub bookmark_limit: u64 = 50u64
+    pub bookmark_depth: u64 = 2u64
+    pub max_media: u64 = 20u64
+    pub max_chapters: u64 = 40u64
+    pub max_segments: u64 = 100u64
+    pub max_comments: u64 = 10u64
+    pub include: Vec<str> = []
+}
+
+
+fn read_u64_arg(v: std.json.Value, key: str, fallback: u64, min: u64, max: u64, label: str) -> Result<u64, str> {
+    if v.get_view(key) is .Some(x) {
+        if x.as_u64() is .Some(n) {
+            if n < min || n > max { return .Err("${label} must be ${min}..${max}") }
+            return .Ok(n)
+        }
+        return .Err("${label} must be an integer")
+    }
+    .Ok(fallback)
+}
+
+fn parse_observe_args(args_json: str) -> Result<ObserveArgs, str> {
+    let v = match parse_object(args_json) {
+        .Some(x) => x
+        .None => return .Err("Invalid JSON arguments".clone())
+    }
+    let bad = reject_unknown_keys(v, ["tab", "page", "max_tabs", "max_chars", "max_refs", "max_text_bytes", "summary_max_chars", "text_query", "context", "bookmark_query", "bookmark_profile", "bookmark_limit", "bookmark_depth", "max_media", "max_chapters", "max_segments", "max_comments", "include"])
+    if !bad.is_empty() { return .Err(bad) }
+    for k in ["tab", "page", "text_query", "bookmark_query", "bookmark_profile"] {
+        if v.get_view(k) is .Some(x) {
+            if x.as_str() is .None { return .Err("${k} must be a string") }
+        }
+    }
+    let out = ObserveArgs {}
+    out.tab = jstr(v, "tab", "")
+    out.page = jstr(v, "page", "summary")
+    if out.page != "off" && out.page != "summary" && out.page != "blocks" && out.page != "media" {
+        return .Err("page must be off, summary, blocks or media")
+    }
+    out.max_tabs = read_u64_arg(v, "max_tabs", 100u64, 1u64, 500u64, "max_tabs")?
+    out.max_chars = read_u64_arg(v, "max_chars", 12000u64, 512u64, 100000u64, "max_chars")?
+    out.max_refs = read_u64_arg(v, "max_refs", 120u64, 1u64, 500u64, "max_refs")?
+    out.max_text_bytes = read_u64_arg(v, "max_text_bytes", 131072u64, 1024u64, 524288u64, "max_text_bytes")?
+    out.summary_max_chars = read_u64_arg(v, "summary_max_chars", 1200u64, 100u64, 8000u64, "summary_max_chars")?
+    out.text_query = jstr(v, "text_query", "")
+    out.context = read_u64_arg(v, "context", 2u64, 0u64, 8u64, "context")?
+    out.bookmark_query = jstr(v, "bookmark_query", "")
+    out.bookmark_profile = jstr(v, "bookmark_profile", "")
+    out.bookmark_limit = read_u64_arg(v, "bookmark_limit", 50u64, 1u64, 200u64, "bookmark_limit")?
+    out.bookmark_depth = read_u64_arg(v, "bookmark_depth", 2u64, 0u64, 8u64, "bookmark_depth")?
+    out.max_media = read_u64_arg(v, "max_media", 20u64, 1u64, 100u64, "max_media")?
+    out.max_chapters = read_u64_arg(v, "max_chapters", 40u64, 0u64, 100u64, "max_chapters")?
+    out.max_segments = read_u64_arg(v, "max_segments", 100u64, 0u64, 500u64, "max_segments")?
+    out.max_comments = read_u64_arg(v, "max_comments", 10u64, 0u64, 50u64, "max_comments")?
+    if v.get_view("include") is .Some(x) {
+        match x {
+            .List { items } => {
+                for i in 0..items.len() {
+                    let item = items.get(i)
+                    if item.as_str() is .Some(s) {
+                        let ok = s == "windows" || s == "profiles" || s == "tabs" || s == "groups"
+                            || s == "bookmarks" || s == "splits" || s == "media" || s == "page"
+                        if !ok { return .Err("include contains unknown domain: ${s}") }
+                        out.include.push(s.clone())
+                    } else {
+                        return .Err("include must be an array of strings")
+                    }
+                }
+            }
+            _ => return .Err("include must be an array")
+        }
+    }
+    .Ok(out)
+}
+
+fn include_wanted(args: ObserveArgs, domain: str) -> bool {
+    if args.include.len() == 0u64 { return true }
+    for d in args.include {
+        if d == domain { return true }
+    }
+    false
+}
+
+fn empty_fetch(error: str) -> Fetch {
+    Fetch { ok: false, text: "", error: error.clone() }
+}
+
+fn call_read(method: str, params: str, timeout_ns: u64) -> Fetch needs { std.sys.Process, std.sys.Env, std.sys.Fs } {
+    let r = if params.is_empty() {
+        run_ardia(["call", method.clone(), "--json", "--timeout", "${timeout_ns / 1_000_000_000u64}"], timeout_ns + 1_000_000_000u64)
+    } else {
+        run_ardia(["call", method.clone(), "--params", params.clone(), "--json", "--timeout", "${timeout_ns / 1_000_000_000u64}"], timeout_ns + 1_000_000_000u64)
+    }
+    if r.ok {
+        Fetch { ok: true, text: r.out, error: "" }
+    } else {
+        Fetch { ok: false, text: "", error: trim_error(r.err, "Ardia call ${method} failed") }
+    }
+}
+
+fn snapshot_from_input(args: ObserveArgs, input: ObserveInput, root_tabs: Vec<std.json.Value>, now_ms: u64) -> str {
+    let selected_id = args.tab.clone()
+    let selected_title = ""
+    let selected_url = ""
+    if !selected_id.is_empty() {
+        for i in 0..root_tabs.len() {
+            if jstr(root_tabs[i], "id", "") == selected_id {
+                selected_title = jstr(root_tabs[i], "title", "").clone()
+                selected_url = jstr(root_tabs[i], "url", "").clone()
+                break
+            }
+        }
+    }
+    if args.page == "off" {
+        let parts = Vec.new<str>()
+        parts.push(j_s("mode", "off"))
+        if !selected_id.is_empty() { parts.push(j_s("tab", selected_id)) }
+        return j_obj(parts)
+    }
+    let snap_root = match parse_json_root(input.snapshot.text) {
+        .Some(v) => v
+        .None => {
+            let parts = Vec.new<str>()
+            parts.push(j_s("tab", selected_id))
+            parts.push(j_s("mode", args.page))
+            parts.push(j_s("error", if input.snapshot.error.is_empty() { "page snapshot unavailable".clone() } else { input.snapshot.error.clone() }))
+            parts.push(j_b("truncated", false))
+            return j_obj(parts)
+        }
+    }
+    let snap_gen = ju64(snap_root, "snapshotGen", ju64(snap_root, "generation", 0u64))
+    let refs_items: Vec<std.json.Value> = Vec.new<std.json.Value>()
+    if snap_root.get_view("refs") is .Some(rv) {
+        match rv {
+            .List { items } => {
+                for i in 0..items.len() {
+                    refs_items.push(items.get(i).clone())
+                }
+            }
+            _ => ()
+        }
+    }
+    let total_refs = refs_items.len()
+    let max_blocks = if args.max_refs < args.max_tabs { args.max_refs } else { args.max_tabs }
+    // blocks mode: stable anchors and bounded count
+    let blocks = Vec.new<str>()
+    let texts = Vec.new<str>()
+    let ref_limit = if args.max_refs < total_refs { args.max_refs } else { total_refs }
+    for i in 0..ref_limit {
+        let r = refs_items[i]
+        let role = jstr(r, "role", "")
+        let name = jstr(r, "name", "")
+        let val = jstr(r, "value", "")
+        let text = if !name.is_empty() { name.clone() } else { val.clone() }
+        let ref_id = jstr(r, "ref", "")
+        let selector = {
+            let direct = jstr(r, "selector", "")
+            if !direct.is_empty() { direct.clone() } else {
+                let css = jstr(r, "css", "")
+                if !css.is_empty() { css.clone() } else if !ref_id.is_empty() { ref_id.clone() } else {
+                    // derived from role/name
+                    let q = "role=".clone()
+                    q.push(role)
+                    q.push("[name=")
+                    q.push(j_quote(text))
+                    q.push("]")
+                    q
+                }
+            }
+        }
+        let quote = {
+            let direct = jstr(r, "text_quote", "")
+            if !direct.is_empty() { direct.clone() } else {
+                let q = jstr(r, "quote", "")
+                if !q.is_empty() { q.clone() } else { text.clone() }
+            }
+        }
+        let frame_raw = {
+            let fr = jstr(r, "frame", "")
+            if !fr.is_empty() { j_quote(fr) } else if field_present(r, "frameId") {
+                let frv = r.get_view("frameId")
+                match frv { .Some(x) => encode_raw_view(x), _ => "null".clone() }
+            } else { "null".clone() }
+        }
+        let bbox_raw = {
+            let bb = jstr(r, "bbox", "")
+            if !bb.is_empty() { j_quote(bb) } else if field_present(r, "box") {
+                let bv = r.get_view("box")
+                match bv { .Some(x) => encode_raw_view(x), _ => "null".clone() }
+            } else { "null".clone() }
+        }
+        let fp = jstr(r, "fingerprint", "")
+        let bp = Vec.new<str>()
+        bp.push(j_u("index", i))
+        bp.push(j_s("ref", ref_id))
+        bp.push(j_s("role", role))
+        bp.push(j_s("text", text))
+        if !val.is_empty() { bp.push(j_s("value", val)) }
+        bp.push(j_s("selector", selector))
+        bp.push(j_s("text_quote", quote))
+        bp.push(j_fld("frame", frame_raw))
+        bp.push(j_fld("bbox", bbox_raw))
+        bp.push(j_u("snapshot_gen", snap_gen))
+        if !fp.is_empty() { bp.push(j_s("fingerprint", fp)) }
+        let occluded = jstr(r, "occludedBy", "")
+        if !occluded.is_empty() { bp.push(j_s("occluded_by", occluded)) }
+        blocks.push(j_obj(bp))
+        if !text.is_empty() { texts.push(text.clone()) }
+        if blocks.len() >= max_blocks && i + 1u64 < ref_limit { break }
+    }
+    let returned_blocks = blocks.len()
+    let blocks_truncated = returned_blocks < total_refs
+    let parts = Vec.new<str>()
+    parts.push(j_s("tab", selected_id))
+    parts.push(j_s("mode", args.page))
+    parts.push(j_s("title", selected_title))
+    parts.push(j_s("url", selected_url))
+    parts.push(j_u("snapshot_gen", snap_gen))
+    parts.push(j_u("refs_total", total_refs))
+    if args.page == "summary" {
+        let summary = "".clone()
+        for i in 0..texts.len() {
+            if summary.len() >= args.summary_max_chars { break }
+            if i > 0 { summary.push("\n") }
+            let remaining = if summary.len() < args.summary_max_chars { args.summary_max_chars - summary.len() } else { 0u64 }
+            if remaining > 0u64 { summary.push(truncate_utf8(texts[i], remaining)) }
+        }
+        let text_truncated = summary.len() >= args.summary_max_chars && texts.len() > 0u64
+        parts.push(j_s("summary", summary))
+        parts.push(j_b("summary_truncated", text_truncated))
+        parts.push(j_b("truncated", blocks_truncated || text_truncated))
+        parts.push(j_u("refs_returned", texts.len()))
+        return j_obj(parts)
+    }
+    if args.page == "blocks" {
+        parts.push(j_fld("blocks", j_arr(blocks.clone())))
+        parts.push(j_b("truncated", blocks_truncated))
+        parts.push(j_u("blocks_returned", returned_blocks))
+        if !args.text_query.is_empty() {
+            let matches = Vec.new<str>()
+            let match_count = 0u64
+            for i in 0..blocks.len() {
+                let braw = blocks[i]
+                let r = refs_items[i]
+                let name = jstr(r, "name", "")
+                let val = jstr(r, "value", "")
+                let txt = if !name.is_empty() { name.clone() } else { val.clone() }
+                if txt.contains(args.text_query) {
+                    match_count += 1u64
+                    let mp = Vec.new<str>()
+                    mp.push(j_u("block_index", i))
+                    mp.push(j_s("ref", jstr(r, "ref", "")))
+                    mp.push(j_s("text", txt.clone()))
+                    let start_idx = if i > args.context { i - args.context } else { 0u64 }
+                    let end_idx = if i + args.context + 1u64 < refs_items.len() { i + args.context + 1u64 } else { refs_items.len() }
+                    let ctx = Vec.new<str>()
+                    for j in start_idx..end_idx {
+                        let cr = refs_items[j]
+                        let cname = jstr(cr, "name", "")
+                        let cval = jstr(cr, "value", "")
+                        let ct = if !cname.is_empty() { cname.clone() } else { cval.clone() }
+                        let cp = Vec.new<str>()
+                        cp.push(j_u("block_index", j))
+                        cp.push(j_s("ref", jstr(cr, "ref", "")))
+                        cp.push(j_s("text", ct))
+                        cp.push(j_b("match", j == i))
+                        ctx.push(j_obj(cp))
+                    }
+                    mp.push(j_fld("context", j_arr(ctx)))
+                    matches.push(j_obj(mp))
+                }
+            }
+            let mpart = Vec.new<str>()
+            mpart.push(j_s("query", args.text_query))
+            mpart.push(j_u("total_matches", match_count))
+            mpart.push(j_fld("matches", j_arr(matches)))
+            mpart.push(j_b("complete", !blocks_truncated))
+            parts.push(j_fld("search", j_obj(mpart)))
+        }
+        return j_obj(parts)
+    }
+    if args.page == "media" {
+        parts.push(j_b("truncated", false))
+        let pm = match parse_json_root(input.page_media.text) {
+            .Some(v) => v
+            .None => {
+                let np = Vec.new<str>()
+                np.push(j_b("available", false))
+                np.push(j_s("reason", if input.page_media.error.is_empty() { "page media extraction unavailable".clone() } else { input.page_media.error.clone() }))
+                parts.push(j_fld("media", j_obj(np)))
+                return j_obj(parts)
+            }
+        }
+        let mparts = Vec.new<str>()
+        if !jstr(pm, "url", "").is_empty() { mparts.push(j_s("url", jstr(pm, "url", ""))) }
+        if !jstr(pm, "title", "").is_empty() { mparts.push(j_s("title", jstr(pm, "title", ""))) }
+        mparts.push(j_fld("metadata", raw_field(pm, "metadata")))
+        if pm.get_view("description") is .Some(dv) {
+            if dv.as_str() is .Some(s) { mparts.push(j_s("description", truncate_utf8(s, args.summary_max_chars))) }
+        }
+        let chapters = bounded_array(pm, "chapters", args.max_chapters)
+        mparts.push(j_b("chapters_available", chapters.0))
+        mparts.push(j_u("chapters_total", chapters.1))
+        mparts.push(j_fld("chapters", j_arr(chapters.2)))
+        let segments = bounded_array(pm, "transcript", args.max_segments)
+        let seg_alt = bounded_array(pm, "segments", args.max_segments)
+        let seg_ok = if segments.0 { segments.0 } else { seg_alt.0 }
+        let seg_total = if segments.0 { segments.1 } else { seg_alt.1 }
+        let seg_items = if segments.0 { segments.2 } else { seg_alt.2 }
+        mparts.push(j_b("transcript_available", seg_ok))
+        mparts.push(j_u("transcript_total", seg_total))
+        if !jstr(pm, "transcript_reason", "").is_empty() { mparts.push(j_s("transcript_reason", jstr(pm, "transcript_reason", ""))) }
+        mparts.push(j_fld("transcript", j_arr(seg_items)))
+        let comments = bounded_array(pm, "comments", args.max_comments)
+        mparts.push(j_b("comments_available", comments.0))
+        mparts.push(j_u("comments_total", comments.1))
+        mparts.push(j_fld("comments", j_arr(comments.2)))
+        if pm.get_view("state") is .Some(sv) { mparts.push(j_fld("state", encode_raw_view(sv))) }
+        if pm.get_view("availability") is .Some(av) { mparts.push(j_fld("availability", encode_raw_view(av))) }
+        parts.push(j_fld("media", j_obj(mparts)))
+        return j_obj(parts)
+    }
+    j_obj(parts)
+}
+
+fn bounded_array(v: std.json.Value, key: str, limit: u64) -> (bool, u64, Vec<str>) {
+    let out = Vec.new<str>()
+    if v.get_view(key) is .Some(x) {
+        match x {
+            .List { items } => {
+                let total = items.len()
+                let n = if total < limit { total } else { limit }
+                for i in 0..n {
+                    out.push(encode_raw_view(items.get(i)))
+                }
+                return (total > 0u64, total, out)
+            }
+            _ => ()
+        }
+    }
+    (false, 0u64, out)
+}
+
+// NOTE: lower-case helper replaced by simple exact substring search.
+fn observe_page_snapshot(args: ObserveArgs, input: ObserveInput, tabs: Vec<std.json.Value>, now_ms: u64) -> str {
+    snapshot_from_input(args, input, tabs, now_ms)
+}
+
+
+fn raw_field(v: std.json.Value, key: str) -> str {
+    if v.get_view(key) is .Some(x) { return encode_raw_view(x) }
+    "null".clone()
+}
+
+fn format_tab(v: std.json.Value, now_ms: u64) -> str {
+    let parts = Vec.new<str>()
+    parts.push(j_s("id", jstr(v, "id", "")))
+    parts.push(j_s("window", jstr(v, "window", jstr(v, "windowId", ""))))
+    parts.push(j_s("profile", jstr(v, "profile", jstr(v, "profileId", ""))))
+    let space = jstr(v, "space", jstr(v, "spaceId", ""))
+    if !space.is_empty() { parts.push(j_s("space", space)) }
+    parts.push(j_s("url", jstr(v, "url", "")))
+    parts.push(j_s("title", jstr(v, "title", "")))
+    parts.push(j_b("active", jbool(v, "active", false)))
+    parts.push(j_b("pinned", jbool(v, "pinned", false)))
+    if field_present(v, "group") {
+        let grp = jstr(v, "group", "")
+        if !grp.is_empty() { parts.push(j_s("group", grp)) }
+    }
+    if field_present(v, "split") {
+        let sp = jstr(v, "split", "")
+        if !sp.is_empty() { parts.push(j_s("split", sp)) }
+    }
+    if jbool(v, "loading", false) { parts.push(j_b("loading", true)) }
+    if jbool(v, "asleep", false) || jbool(v, "sleeping", false) { parts.push(j_b("asleep", true)) }
+    if jbool(v, "muted", false) { parts.push(j_b("muted", true)) }
+    if jbool(v, "discarded", false) { parts.push(j_b("discarded", true)) }
+    if jbool(v, "unloaded", false) { parts.push(j_b("unloaded", true)) }
+    if jbool(v, "private", false) { parts.push(j_b("private", true)) }
+    let created = time_ms_from(v, ["createdAt", "created"])
+    let last_active = time_ms_from(v, ["lastActiveAt", "lastActive"])
+    parts.push(j_fld("createdAt", raw_field(v, "createdAt")))
+    parts.push(j_fld("lastActiveAt", raw_field(v, "lastActiveAt")))
+    if created is .Some(c) { parts.push(j_u("age_ms", age_from(now_ms, c))) } else { parts.push(j_fld("age_ms", "null")) }
+    if last_active is .Some(c) { parts.push(j_u("last_active_age_ms", age_from(now_ms, c))) } else { parts.push(j_fld("last_active_age_ms", "null")) }
+    j_obj(parts)
+}
+
+fn parse_root_list(text: str) -> Vec<std.json.Value> {
+    let out = Vec.new<std.json.Value>()
+    if parse_json_root(text) is .Some(root) {
+        match root {
+            .List { items } => {
+                for i in 0..items.len() {
+                    out.push(items.get(i).clone())
+                }
+            }
+            _ => ()
+        }
+    }
+    out
+}
+
+fn compact_json_value(text: str) -> str {
+    if parse_json_root(text) is .Some(root) {
+        return encode_raw_view(root)
+    }
+    "null".clone()
+}
+
+fn format_groups(groups_json: str) -> (Vec<str>, u64, u64, bool) {
+    let out = Vec.new<str>()
+    let root = match parse_json_root(groups_json) {
+        .Some(v) => v
+        .None => return (out, 0u64, 0u64, false)
+    }
+    let items_v = if root.get_view("items") is .Some(x) { x } else {
+        match root { .List { items } => return (out, items.len(), 0u64, false), _ => return (out, 0u64, 0u64, false) }
+    }
+    let items = match items_v {
+        .List { items } => items
+        _ => return (out, 0u64, 0u64, false)
+    }
+    let total = items.len()
+    let duplicate_names = 0u64
+    for i in 0..total {
+        let item = items.get(i)
+        let id = jstr(item, "id", "")
+        let pid = jstr(item, "parentId", jstr(item, "parent", ""))
+        let depth = 0u64
+        let cur = pid.clone()
+        let guard = 0u64
+        while !cur.is_empty() && guard < 32u64 {
+            guard += 1u64
+            let matched = false
+            let up = ""
+            for j in 0..total {
+                if jstr(items.get(j), "id", "") == cur {
+                    matched = true
+                    up = jstr(items.get(j), "parentId", jstr(items.get(j), "parent", "")).clone()
+                    break
+                }
+            }
+            if !matched { break }
+            depth += 1u64
+            if up.is_empty() { break }
+            cur = up
+        }
+        let title = jstr(item, "title", jstr(item, "name", ""))
+        if !title.is_empty() {
+            let same = 0u64
+            for j in 0..total {
+                if j != i {
+                    let t2 = jstr(items.get(j), "title", jstr(items.get(j), "name", ""))
+                    if t2 == title && jstr(items.get(j), "windowId", "") == jstr(item, "windowId", "") {
+                        same += 1u64
+                    }
+                }
+            }
+            if same > 0u64 { duplicate_names += 1u64 }
+        }
+        let raw = encode_raw_view(item)
+        let trimmed = raw.trim().clone()
+        let extra = j_obj([
+            j_u("order", i),
+            j_u("depth", depth),
+            j_b("has_parent", !pid.is_empty()),
+        ])
+        let enriched = if trimmed.len() >= 2u64 && trimmed.ends_with("}") && trimmed.starts_with("{") {
+            let head = trimmed[0u64..trimmed.len() - 1u64].clone()
+            let sep = if head == "{" { "" } else { "," }
+            let s = head
+            s.push(sep)
+            s.push(extra[1u64..extra.len() - 1u64].clone())
+            s.push("}")
+            s
+        } else {
+            raw
+        }
+        out.push(enriched)
+    }
+    (out, total, duplicate_names, duplicate_names > 0u64)
+}
+
+fn format_tabs_domain(text: str, max_tabs: u64, now_ms: u64) -> (Vec<str>, u64, bool) {
+    let items = parse_root_list(text)
+    let total = items.len()
+    let out = Vec.new<str>()
+    let n = if total < max_tabs { total } else { max_tabs }
+    for i in 0..n {
+        out.push(format_tab(items[i], now_ms))
+    }
+    (out, total, n < total)
+}
+
+fn format_plain_items(text: str, max_items: u64) -> (Vec<str>, u64, bool) {
+    let items = parse_root_list(text)
+    let total = items.len()
+    let out = Vec.new<str>()
+    let n = if total < max_items { total } else { max_items }
+    for i in 0..n {
+        out.push(encode_raw_view(items[i]))
+    }
+    (out, total, n < total)
+}
+
+fn error_json(domain: str, error: str) -> str {
+    j_obj([j_s("domain", domain), j_s("error", error)])
+}
+
+fn fit_observe(text: str, max_chars: u64, ok: bool, obs_id: str, observed_at: str, versions: str, coverage: str, errs: Vec<str>) -> (bool, str) {
+    if text.len() <= max_chars { return (ok, text.clone()) }
+    let minimal_parts = Vec.new<str>()
+    minimal_parts.push(j_b("ok", ok))
+    minimal_parts.push(j_s("observation_id", obs_id))
+    minimal_parts.push(j_s("observed_at", observed_at))
+    minimal_parts.push(j_b("truncated", true))
+    minimal_parts.push(j_u("max_chars", max_chars))
+    minimal_parts.push(j_fld("versions", versions))
+    minimal_parts.push(j_fld("coverage", coverage))
+    minimal_parts.push(j_fld("signals", j_obj([
+        j_b("truncated", true),
+        j_b("partial", errs.len() > 0u64),
+        j_b("ambiguous", false),
+        j_b("stale", false),
+        j_b("approval_required", false),
+    ])))
+    minimal_parts.push(j_fld("errors", j_arr(errs)))
+    let minimal = j_obj(minimal_parts)
+    if minimal.len() <= max_chars { return (ok, minimal) }
+    let tiny = j_obj([
+        j_b("ok", ok),
+        j_s("observation_id", obs_id),
+        j_s("observed_at", observed_at),
+        j_b("truncated", true),
+        j_u("max_chars", max_chars),
+    ])
+    if tiny.len() <= max_chars { return (ok, tiny) }
+    (ok, truncate_utf8(tiny, max_chars))
+}
+
+pub fn render_observe(args_json: str, input: ObserveInput, now_ms: u64, observed_at: str, obs_id: str) -> ToolOutcome {
+    let args = match parse_observe_args(args_json) {
+        .Ok(a) => a
+        .Err(e) => return ToolOutcome { ok: false, text: j_obj([j_b("ok", false), j_s("error", e)]) }
+    };
+    render_observe_parsed(args, input, now_ms, observed_at, obs_id)
+}
+
+fn render_observe_parsed(args: ObserveArgs, input: ObserveInput, now_ms: u64, observed_at: str, obs_id: str) -> ToolOutcome {
+    let tabs_items = parse_root_list(input.tabs.text)
+    let selected_id = args.tab.clone()
+    if selected_id.is_empty() {
+        for i in 0..tabs_items.len() {
+            if jbool(tabs_items[i], "active", false) {
+                selected_id = jstr(tabs_items[i], "id", "").clone()
+                break
+            }
+        }
+    }
+    let page_args = ObserveArgs {
+        tab: selected_id.clone(),
+        page: args.page.clone(),
+        max_tabs: args.max_tabs,
+        max_chars: args.max_chars,
+        max_refs: args.max_refs,
+        max_text_bytes: args.max_text_bytes,
+        summary_max_chars: args.summary_max_chars,
+        text_query: args.text_query.clone(),
+        context: args.context,
+        bookmark_query: args.bookmark_query.clone(),
+        bookmark_profile: args.bookmark_profile.clone(),
+        bookmark_limit: args.bookmark_limit,
+        bookmark_depth: args.bookmark_depth,
+        max_media: args.max_media,
+        max_chapters: args.max_chapters,
+        max_segments: args.max_segments,
+        max_comments: args.max_comments,
+        include: args.include.clone(),
+    }
+    let page_json = if include_wanted(args, "page") {
+        if args.page == "off" {
+            let p = Vec.new<str>()
+            p.push(j_s("mode", "off"))
+            if !selected_id.is_empty() { p.push(j_s("tab", selected_id)) }
+            j_obj(p)
+        } else if input.snapshot.ok {
+            snapshot_from_input(page_args, input, tabs_items, now_ms)
+        } else {
+            let p = Vec.new<str>()
+            p.push(j_s("mode", args.page))
+            if !selected_id.is_empty() { p.push(j_s("tab", selected_id)) }
+            p.push(j_s("error", if input.snapshot.error.is_empty() { "page snapshot unavailable".clone() } else { input.snapshot.error.clone() }))
+            p.push(j_b("truncated", false))
+            j_obj(p)
+        }
+    } else { "null".clone() }
+
+    let errs = Vec.new<str>()
+    let used_truncated = false
+    if !input.windows.ok { errs.push(error_json("windows", input.windows.error)) }
+    if !input.profiles.ok { errs.push(error_json("profiles", input.profiles.error)) }
+    if !input.tabs.ok { errs.push(error_json("tabs", input.tabs.error)) }
+    if !input.groups.ok { errs.push(error_json("groups", input.groups.error)) }
+    if !input.bookmarks.ok { errs.push(error_json("bookmarks", input.bookmarks.error)) }
+    if !input.bookmark_search.ok && !args.bookmark_query.is_empty() { errs.push(error_json("bookmark_search", input.bookmark_search.error)) }
+    if !input.splits.ok { errs.push(error_json("splits", input.splits.error)) }
+    if !input.media.ok { errs.push(error_json("media", input.media.error)) }
+    if !input.snapshot.ok && args.page != "off" { errs.push(error_json("page", input.snapshot.error)) }
+    if !input.page_media.ok && args.page == "media" { errs.push(error_json("page_media", input.page_media.error)) }
+
+    let fields = Vec.new<str>()
+    let ok = input.tabs.ok || input.windows.ok || input.profiles.ok || input.groups.ok
+    fields.push(j_b("ok", ok))
+    fields.push(j_s("observation_id", obs_id))
+    fields.push(j_s("observed_at", observed_at))
+
+    let versions = Vec.new<str>()
+    versions.push(j_s("windows", if input.windows.ok { hash_version(input.windows.text) } else { "".clone() }))
+    versions.push(j_s("profiles", if input.profiles.ok { hash_version(input.profiles.text) } else { "".clone() }))
+    versions.push(j_s("tabs", if input.tabs.ok { hash_version(input.tabs.text) } else { "".clone() }))
+    versions.push(j_s("groups", if input.groups.ok { hash_version(input.groups.text) } else { "".clone() }))
+    versions.push(j_s("bookmarks", if input.bookmarks.ok { hash_version(input.bookmarks.text) } else { "".clone() }))
+    versions.push(j_s("splits", if input.splits.ok { hash_version(input.splits.text) } else { "".clone() }))
+    versions.push(j_s("media", if input.media.ok { hash_version(input.media.text) } else { "".clone() }))
+    versions.push(j_s("page", if input.snapshot.ok { hash_version(input.snapshot.text) } else { "".clone() }))
+    let versions_json = j_obj(versions)
+
+    let coverage = Vec.new<str>()
+    let total_tabs = 0u64
+    let returned_tabs = 0u64
+    if include_wanted(args, "tabs") {
+        let ft = format_tabs_domain(input.tabs.text, args.max_tabs, now_ms)
+        returned_tabs = ft.0.len()
+        total_tabs = ft.1
+        used_truncated = used_truncated || ft.2
+        fields.push(j_fld("tabs", j_arr(ft.0)))
+        coverage.push(j_fld("tabs", j_obj([
+            j_u("returned", returned_tabs),
+            j_u("total", total_tabs),
+            j_b("complete", !ft.2),
+        ])))
+    }
+    if include_wanted(args, "windows") {
+        let fw = format_plain_items(input.windows.text, 50u64)
+        used_truncated = used_truncated || fw.2
+        fields.push(j_fld("windows", j_arr(fw.0)))
+    }
+    if include_wanted(args, "profiles") {
+        let fp = format_plain_items(input.profiles.text, 100u64)
+        fields.push(j_fld("profiles", j_arr(fp.0)))
+    }
+    let group_ambiguous = false
+    if include_wanted(args, "groups") {
+        let fg = format_groups(input.groups.text)
+        group_ambiguous = fg.3
+        used_truncated = used_truncated || fg.0.len() < fg.1
+        fields.push(j_fld("tab_groups", j_arr(fg.0)))
+        coverage.push(j_fld("groups", j_obj([
+            j_u("returned", fg.0.len()),
+            j_u("total", fg.1),
+            j_b("ambiguous_names", fg.3),
+        ])))
+    }
+    if include_wanted(args, "bookmarks") {
+        let tree = compact_json_value(input.bookmarks.text)
+        let tree_truncated = if parse_json_root(input.bookmarks.text) is .Some(tv) { jbool(tv, "truncated", false) } else { false }
+        let bparts = Vec.new<str>()
+        bparts.push(j_fld("tree", tree))
+        bparts.push(j_b("tree_truncated", tree_truncated))
+        let search_total = 0u64
+        let search_returned = 0u64
+        let search_complete = true
+        if !args.bookmark_query.is_empty() {
+            let sr = parse_json_root(input.bookmark_search.text)
+            if sr is .Some(sv) {
+                bparts.push(j_fld("search", encode_raw_view(sv)))
+                search_total = ju64(sv, "total", 0u64)
+                if sv.get_view("items") is .Some(iv) {
+                    match iv {
+                        .List { items } => { search_returned = items.len() }
+                        _ => ()
+                    }
+                }
+                let next = jstr(sv, "nextOffset", "")
+                search_complete = next.is_empty()
+                if !search_complete { used_truncated = true }
+            }
+        }
+        if tree_truncated { used_truncated = true }
+        fields.push(j_fld("bookmarks", j_obj(bparts)))
+        coverage.push(j_fld("bookmarks", j_obj([
+            j_u("search_returned", search_returned),
+            j_u("search_total", search_total),
+            j_b("search_complete", search_complete),
+            j_b("tree_truncated", tree_truncated),
+        ])))
+    }
+    if include_wanted(args, "splits") {
+        let fs = format_plain_items(input.splits.text, 50u64)
+        fields.push(j_fld("splits", j_arr(fs.0)))
+    }
+    if include_wanted(args, "media") {
+        let fm = format_plain_items(input.media.text, args.max_media)
+        used_truncated = used_truncated || fm.2
+        fields.push(j_fld("media", j_arr(fm.0)))
+    }
+    if !selected_id.is_empty() { fields.push(j_s("selected_tab", selected_id)) }
+    if include_wanted(args, "page") {
+        fields.push(j_fld("page", page_json))
+        let page_truncated = {
+            if parse_json_root(page_json) is .Some(pv) { jbool(pv, "truncated", false) } else { false }
+        }
+        used_truncated = used_truncated || page_truncated
+        coverage.push(j_fld("page", j_obj([
+            j_s("mode", args.page),
+            j_b("truncated", page_truncated),
+            j_b("complete", !page_truncated),
+        ])))
+    }
+    if parsed_page_truncated(page_json) { used_truncated = true }
+    fields.push(j_fld("versions", versions_json))
+    let coverage_json = j_obj(coverage)
+    fields.push(j_fld("coverage", coverage_json))
+    let partial = errs.len() > 0u64
+    let signals = j_obj([
+        j_b("truncated", used_truncated),
+        j_b("partial", partial),
+        j_b("ambiguous", group_ambiguous),
+        j_b("stale", false),
+        j_b("approval_required", false),
+    ])
+    fields.push(j_fld("signals", signals))
+    fields.push(j_fld("errors", j_arr(errs.clone())))
+    let full = j_obj(fields)
+    let (ok2, text) = fit_observe(full, args.max_chars, ok, obs_id, observed_at, versions_json, coverage_json, errs)
+    ToolOutcome { ok: ok2, text }
+}
+
+fn parsed_page_truncated(page_json: str) -> bool {
+    if parse_json_root(page_json) is .Some(pv) { return jbool(pv, "truncated", false) }
+    false
+}
+
+fn fetch_observe_input(args: ObserveArgs) -> ObserveInput needs { std.sys.Process, std.sys.Env, std.sys.Fs } {
+    let inp = ObserveInput {}
+    if include_wanted(args, "windows") {
+        inp.windows = call_read("windows", "{}", 6_000_000_000u64)
+    } else { inp.windows = Fetch { ok: true, text: "[]", error: "" } }
+    if include_wanted(args, "profiles") {
+        inp.profiles = call_read("profiles.list", "{}", 6_000_000_000u64)
+    } else { inp.profiles = Fetch { ok: true, text: "[]", error: "" } }
+    if include_wanted(args, "tabs") {
+        inp.tabs = call_read("tabs.list", "{}", 6_000_000_000u64)
+    } else { inp.tabs = Fetch { ok: true, text: "[]", error: "" } }
+    if include_wanted(args, "groups") {
+        inp.groups = call_read("tabGroups.list", "{\"limit\":1000}", 8_000_000_000u64)
+    } else { inp.groups = Fetch { ok: true, text: "{\"items\":[]}", error: "" } }
+    if include_wanted(args, "bookmarks") {
+        let params = if args.bookmark_profile.is_empty() {
+            "{\"depth\":${args.bookmark_depth}}"
+        } else {
+            "{\"profile\":\"${json_escape(args.bookmark_profile)}\",\"depth\":${args.bookmark_depth}}"
+        }
+        inp.bookmarks = call_read("bookmarks.tree", params, 8_000_000_000u64)
+        if !args.bookmark_query.is_empty() {
+            let qp = "{\"query\":\"${json_escape(args.bookmark_query)}\",\"limit\":${args.bookmark_limit}"
+            if !args.bookmark_profile.is_empty() { qp.push(",\"profile\":\"${json_escape(args.bookmark_profile)}\"") }
+            qp.push("}")
+            inp.bookmark_search = call_read("bookmarks.search", qp, 8_000_000_000u64)
+        } else { inp.bookmark_search = Fetch { ok: true, text: "{}", error: "" } }
+    } else {
+        inp.bookmarks = Fetch { ok: true, text: "{}", error: "" }
+        inp.bookmark_search = Fetch { ok: true, text: "{}", error: "" }
+    }
+    if include_wanted(args, "splits") {
+        inp.splits = call_read("splits.list", "{}", 6_000_000_000u64)
+    } else { inp.splits = Fetch { ok: true, text: "[]", error: "" } }
+    if include_wanted(args, "media") {
+        inp.media = call_read("media.list", "{}", 6_000_000_000u64)
+    } else { inp.media = Fetch { ok: true, text: "[]", error: "" } }
+    let tabs_for_media = parse_root_list(inp.tabs.text)
+    let tab_id = args.tab.clone()
+    if tab_id.is_empty() {
+        for i in 0..tabs_for_media.len() {
+            if jbool(tabs_for_media[i], "active", false) { tab_id = jstr(tabs_for_media[i], "id", "").clone(); break }
+        }
+    }
+    if include_wanted(args, "page") && args.page != "off" && !tab_id.is_empty() && inp.tabs.ok {
+        if args.page == "summary" || args.page == "blocks" {
+            let snap_params = "{\"tab\":\"${json_escape(tab_id)}\",\"maxRefs\":${args.max_refs},\"maxTextBytes\":${args.max_text_bytes}}"
+            inp.snapshot = call_read("tabs.snapshot", snap_params, 20_000_000_000u64)
+        } else if args.page == "media" {
+            inp.page_media = fetch_page_media(tab_id, args)
+            inp.snapshot = Fetch { ok: true, text: "{}", error: "" }
+        }
+    } else {
+        inp.snapshot = Fetch { ok: true, text: "{}", error: "" }
+        inp.page_media = Fetch { ok: true, text: "{}", error: "" }
+    }
+    inp
+}
+
+fn fetch_page_media(tab_id: str, args: ObserveArgs) -> Fetch needs { std.sys.Process, std.sys.Env, std.sys.Fs } {
+    let max_c = args.max_comments
+    let max_s = args.max_segments
+    let max_ch = args.max_chapters
+    let script = r##"const p = await attachTab("__TAB__");
+const out = await p.evaluate((limits) => {
+  const text = (v) => (v == null ? "" : String(v).trim());
+  const meta = {};
+  const pick = (name) => {
+    const el = document.querySelector(`meta[property="${name}"],meta[name="${name}"]`);
+    return el ? text(el.getAttribute("content")) : "";
+  };
+  const keys = ["og:title","og:description","og:image","og:video","og:site_name","description","twitter:title","twitter:description"];
+  for (const k of keys) { const v = pick(k); if (v) meta[k] = v; }
+  const jsonld = [];
+  for (const s of Array.from(document.querySelectorAll('script[type="application/ld+json"]')).slice(0,4)) {
+    try {
+      const j = JSON.parse(s.textContent || "null");
+      const arr = Array.isArray(j) ? j : [j];
+      for (const item of arr) {
+        if (item && typeof item === "object" && /Video|Audio|Media/i.test(text(item["@type"]))) {
+          jsonld.push({ type: text(item["@type"]), name: text(item.name), description: text(item.description), duration: text(item.duration), uploadDate: text(item.uploadDate), thumbnailUrl: text(item.thumbnailUrl) });
+        }
+      }
+    } catch (_) {}
+  }
+  const media = Array.from(document.querySelectorAll("video,audio")).slice(0,4).map((m) => ({
+    tag: m.tagName.toLowerCase(), src: m.currentSrc || m.src || "", paused: !!m.paused,
+    currentTime: Number(m.currentTime || 0), duration: Number(m.duration || 0),
+    muted: !!m.muted, volume: Number(m.volume || 0), readyState: Number(m.readyState || 0)
+  }));
+  const yp = (typeof window !== "undefined" && window.ytInitialPlayerResponse) ? window.ytInitialPlayerResponse : null;
+  const vd = yp && yp.videoDetails ? yp.videoDetails : null;
+  let description = text((vd && vd.shortDescription) || meta["og:description"] || "");
+  if (!description) {
+    const el = document.querySelector("#description, [class*='description'], [data-testid='description']");
+    if (el) description = text(el.innerText).slice(0, 4000);
+  }
+  const chapters = [];
+  try {
+    const markers = yp && yp.playerOverlays && yp.playerOverlays.playerOverlayRenderer
+      && yp.playerOverlays.playerOverlayRenderer.decoratedPlayerBarRenderer
+      && yp.playerOverlays.playerOverlayRenderer.decoratedPlayerBarRenderer.decoratedPlayerBarRenderer
+      && yp.playerOverlays.playerOverlayRenderer.decoratedPlayerBarRenderer.decoratedPlayerBarRenderer.playerBar
+      && yp.playerOverlays.playerOverlayRenderer.decoratedPlayerBarRenderer.decoratedPlayerBarRenderer.playerBar.multiMarkersPlayerBarRenderer;
+    const map = markers && markers.markersMap;
+    if (Array.isArray(map)) {
+      for (const m of map) {
+        const chs = m && m.value && m.value.chapters;
+        if (Array.isArray(chs)) {
+          for (const c of chs) {
+            const cr = c && c.chapterRenderer;
+            if (cr) chapters.push({ title: text(cr.title && cr.title.simpleText), start_ms: Number(cr.timeRangeStartMillis || 0) });
+          }
+        }
+      }
+    }
+  } catch (_) {}
+  const comments = [];
+  try {
+    const nodes = document.querySelectorAll("ytd-comment-thread-renderer #content-text, [data-testid='comment']");
+    for (const n of Array.from(nodes).slice(0, limits.comments)) {
+      const t = text(n.innerText).slice(0, 800);
+      if (t) comments.push({ text: t });
+    }
+  } catch (_) {}
+  const transcript = [];
+  let transcriptReason = "not_in_static_page";
+  if (yp && yp.captions && yp.captions.playerCaptionsTracklistRenderer) {
+    const tracks = yp.captions.playerCaptionsTracklistRenderer.captionTracks;
+    if (Array.isArray(tracks) && tracks.length > 0) transcriptReason = "caption_tracks_found_but_segments_not_loaded";
+  }
+  return {
+    url: location.href, title: document.title,
+    metadata: { ...meta, jsonld },
+    description,
+    chapters,
+    transcript,
+    transcript_reason: transcriptReason,
+    comments,
+    media,
+    state: media.length > 0 ? { paused: media[0].paused, currentTime: media[0].currentTime, duration: media[0].duration } : null,
+    availability: {
+      metadata: Object.keys(meta).length > 0 || jsonld.length > 0,
+      description: description.length > 0,
+      chapters: chapters.length > 0,
+      transcript: transcript.length > 0,
+      transcript_reason: transcriptReason,
+      comments: comments.length > 0,
+      media_element: media.length > 0,
+      youtube_player: !!vd
+    }
+  };
+}, { comments: __MAX_COMMENTS__ });
+return out;
+"##;
+    let code = script.replace("__TAB__", json_escape(tab_id))
+    code = code.replace("__MAX_COMMENTS__", "${max_c}")
+    let r = run_ardia(["browse", "script", "--json", "--close", "-e", code.clone()], 25_000_000_000u64)
+    if !r.ok { return Fetch { ok: false, text: "", error: trim_error(r.err, "page media extraction failed") } }
+    if script_result_object(r.out.trim()) is .Some(obj) {
+        return Fetch { ok: true, text: encode_raw_view(obj), error: "" }
+    }
+    Fetch { ok: true, text: r.out.trim().clone(), error: "" }
+}
+
+fn observe_impl(args_json: str) -> ToolOutcome needs { std.sys.Process, std.sys.Env, std.sys.Fs } {
+    let args = match parse_observe_args(args_json) {
+        .Ok(a) => a
+        .Err(e) => return ToolOutcome { ok: false, text: j_obj([j_b("ok", false), j_s("error", e)]) }
+    }
+    let now_ms = now_epoch_ms()
+    let observed_at = observed_at_utc()
+    let pid = std.sys.Process.pid()
+    let obs_id = "obs-${now_ms}-${pid}"
+    let input = fetch_observe_input(args)
+    let args2 = match parse_observe_args(args_json) {
+        .Ok(a) => a
+        .Err(_) => ObserveArgs {}
+    }
+    render_observe_parsed(args2, input, now_ms, observed_at, obs_id)
+}
+
+// ---------------------------------------------------------------------------
+// apply
+// ---------------------------------------------------------------------------
+
+pub struct RefField {
+    pub name: str
+    pub single: str
+    pub list: Vec<str>
+}
+
+pub struct RefEntry {
+    pub index: u64
+    pub fields: Vec<RefField>
+}
+
+struct RefSpec {
+    pub idx: u64
+    pub field: str
+}
+
+struct OpReceipt {
+    pub index: u64
+    pub op: str
+    pub status: str
+    pub result: str
+    pub error: str
+}
+
+pub struct ApplyArgs {
+    pub observation_id: str = ""
+    pub plan_id: str = ""
+    pub because: str = ""
+    pub dry_run: bool = false
+    pub ops: Vec<std.json.Value> = []
+}
+
+
+fn parse_ref_spec(s: str) -> Result<RefSpec, str> {
+    if !s.starts_with("$") { return .Err("not a symbolic ref".clone()) }
+    let rest = s[1u64..s.len()].clone()
+    if rest.is_empty() { return .Err("empty symbolic ref") }
+    let end = rest.len()
+    let dot = {
+        let d = 0u64
+        let found = false
+        for i in 0..rest.len() {
+            if rest.byte(i) == 46u8 { d = i; found = true; break }
+        }
+        if found { d } else { rest.len() }
+    }
+    end = dot
+    if end == 0u64 { return .Err("symbolic ref needs an operation index") }
+    let num = rest[0u64..end]
+    let idx = try { std.num.parse_u64(num)? } catch { std.Malformed { .. } => return .Err("invalid symbolic ref index"), std.Overflow { .. } => return .Err("symbolic ref index too large") }
+    let field = if end < rest.len() {
+        let f = rest[end + 1u64..rest.len()].clone()
+        if f.is_empty() { return .Err("symbolic ref field is empty") }
+        f
+    } else { "".clone() }
+    .Ok(RefSpec { idx, field })
+}
+
+fn ref_fields_for(op: str) -> Vec<str> {
+    let out = Vec.new<str>()
+    if op == "tab.open" {
+        out.push("tab".clone())
+        out.push("tabs".clone())
+    } else if op == "group.create" {
+        out.push("group".clone())
+        out.push("tabs".clone())
+    } else if op == "window.create" {
+        out.push("window".clone())
+    } else if op == "split.create" {
+        out.push("split".clone())
+    } else if op == "bookmark.folder.create" {
+        out.push("folder".clone())
+    } else if op == "bookmark.add" {
+        out.push("bookmark".clone())
+    }
+    out
+}
+
+fn validate_ref_token(s: str, prior_ops: Vec<str>, cur_idx: u64) -> Result<(), str> {
+    let spec = parse_ref_spec(s)?
+    if spec.idx >= cur_idx { return .Err("symbolic ref ${s} points to this or a later operation") }
+    if spec.idx >= prior_ops.len() { return .Err("symbolic ref ${s} points to an unknown operation") }
+    let fields = ref_fields_for(prior_ops[spec.idx])
+    if fields.len() == 0u64 { return .Err("symbolic ref ${s}: operation ${spec.idx} creates no reference") }
+    if !spec.field.is_empty() {
+        let ok = fields.contains(spec.field)
+        if !ok { return .Err("symbolic ref ${s}: operation ${spec.idx} has no field ${spec.field}") }
+    }
+    .Ok(())
+}
+
+fn op_ref_key(k: str) -> bool {
+    k == "tab" || k == "tabs" || k == "group" || k == "window" || k == "parent"
+        || k == "before" || k == "after" || k == "split" || k == "parent"
+}
+
+fn validate_refs(v: std.json.Value, prior: Vec<str>, idx: u64) -> Result<(), str> {
+    let keys: [str; 10] = ["tab", "tabs", "group", "window", "parent", "before", "after", "split", "id", "ids"]
+    for k in keys {
+        if v.get_view(k) is .Some(x) {
+            if x.as_str() is .Some(s) {
+                if s.starts_with("$") { validate_ref_token(s, prior, idx)? }
+            } else {
+                match x {
+                    .List { items } => {
+                        for i in 0..items.len() {
+                            let it = items.get(i)
+                            if it.as_str() is .Some(s) {
+                                if s.starts_with("$") { validate_ref_token(s, prior, idx)? }
+                            }
+                        }
+                    }
+                    _ => ()
+                }
+            }
+        }
+    }
+    .Ok(())
+}
+
+fn check_allowed(v: std.json.Value, op: str, keys: [str]) -> Result<(), str> {
+    let bad = reject_unknown_keys(v, keys)
+    if !bad.is_empty() { return .Err("${op}: ${bad}") }
+    .Ok(())
+}
+
+fn req_str(v: std.json.Value, key: str) -> Result<str, str> {
+    if v.get_view(key) is .Some(x) {
+        if x.as_str() is .Some(s) {
+            if s.trim().is_empty() { return .Err("${key} must not be empty") }
+            return .Ok(s.clone())
+        }
+        return .Err("${key} must be a string")
+    }
+    .Err("missing required field ${key}")
+}
+
+fn opt_str(v: std.json.Value, key: str) -> Result<str, str> {
+    if v.get_view(key) is .Some(x) {
+        if x.as_str() is .Some(s) { return .Ok(s.clone()) }
+        if x.kind() is .Null { return .Ok("".clone()) }
+        return .Err("${key} must be a string")
+    }
+    .Ok("".clone())
+}
+
+fn req_str_or_tabs(v: std.json.Value) -> Result<(), str> {
+    let has_tab = field_present(v, "tab")
+    let has_tabs = field_present(v, "tabs")
+    if !has_tab && !has_tabs { return .Err("needs tab or tabs") }
+    if has_tab {
+        if v.get_view("tab") is .Some(x) {
+            if x.as_str() is .Some(s) {
+                if s.trim().is_empty() { return .Err("tab must not be empty") }
+            } else {
+                return .Err("tab must be a string")
+            }
+        }
+    }
+    if has_tabs {
+        if v.get_view("tabs") is .Some(x) {
+            match x {
+                .List { items } => {
+                    if items.len() == 0u64 { return .Err("tabs must not be empty") }
+                    for i in 0..items.len() {
+                        if items.get(i).as_str() is .None { return .Err("tabs must contain strings") }
+                    }
+                }
+                _ => return .Err("tabs must be an array of strings")
+            }
+        }
+    }
+    .Ok(())
+}
+
+fn has_any(v: std.json.Value, keys: [str]) -> bool {
+    for k in keys {
+        if field_present(v, k) { return true }
+    }
+    false
+}
+
+fn opt_bool_type(v: std.json.Value, key: str) -> Result<(), str> {
+    if v.get_view(key) is .Some(x) {
+        if x.as_bool() is .None { return .Err("${key} must be a boolean") }
+    }
+    .Ok(())
+}
+
+fn opt_u64_type(v: std.json.Value, key: str) -> Result<(), str> {
+    if v.get_view(key) is .Some(x) {
+        if x.as_u64() is .None { return .Err("${key} must be a non-negative integer") }
+    }
+    .Ok(())
+}
+
+fn color_ok(c: str) -> bool {
+    if c == "neutral" || c == "none" || c == "grey" || c == "gray" { return true }
+    if c == "blue" || c == "red" || c == "yellow" || c == "green" { return true }
+    if c == "pink" || c == "purple" || c == "cyan" || c == "orange" { return true }
+    false
+}
+
+fn normalize_op_name(op: str) -> str {
+    if op == "open" { return "tab.open".clone() }
+    if op == "tab.open" || op == "tab.activate" || op == "tab.close" || op == "tab.pin" || op == "tab.unpin" { return op.clone() }
+    if op == "tab.mute" || op == "tab.unmute" || op == "tab.sleep" || op == "tab.wake" || op == "tab.move" { return op.clone() }
+    if op == "tab.rename" || op == "tab.icon" || op == "tab.navigate" || op == "tab.reload" { return op.clone() }
+    if op == "group.create" || op == "group.update" || op == "group.move" || op == "group.pin" || op == "group.unpin" { return op.clone() }
+    if op == "group.ungroup" || op == "group.close" || op == "group.delete" { return op.clone() }
+    if op == "window.create" || op == "window.close" || op == "window.focus" || op == "window.merge" { return op.clone() }
+    if op == "window.switch_profile" || op == "window.switchProfile" { return "window.switch_profile".clone() }
+    if op == "window.set_layout" || op == "window.setLayout" { return "window.set_layout".clone() }
+    if op == "split.create" || op == "split.separate" || op == "split.remove_tab" || op == "split.removeTab" { return if op == "split.removeTab" { "split.remove_tab".clone() } else { op.clone() } }
+    if op == "split.resize" || op == "split.flip" || op == "split.set_orientation" || op == "split.setOrientation" {
+        return if op == "split.setOrientation" { "split.set_orientation".clone() } else { op.clone() }
+    }
+    if op == "bookmark.folder.create" || op == "bookmark.folder_create" { return "bookmark.folder.create".clone() }
+    if op == "bookmark.add" || op == "bookmark.move" || op == "bookmark.update" || op == "bookmark.remove" { return op.clone() }
+    if op == "page.click" || op == "page.fill" || op == "page.press" || op == "page.navigate" || op == "page.wait" { return op.clone() }
+    if op == "page.observe" || op == "page.highlight" || op == "page.reveal" { return op.clone() }
+    if op == "media.play" || op == "media.pause" || op == "media.seek" { return op.clone() }
+    "".clone()
+}
+
+fn validate_orientation(v: std.json.Value, key: str) -> Result<(), str> {
+    if v.get_view(key) is .Some(x) {
+        if x.as_str() is .Some(s) {
+            if s == "horizontal" || s == "vertical" { return .Ok(()) }
+            return .Err("${key} must be horizontal or vertical")
+        }
+        return .Err("${key} must be a string")
+    }
+    .Ok(())
+}
+
+fn validate_op(v: std.json.Value, prior: Vec<str>, idx: u64) -> Result<str, str> {
+    match v {
+        .Object { .. } => ()
+        _ => return .Err("operation ${idx} must be an object")
+    }
+    let raw_op = req_str(v, "op")?
+    let op = normalize_op_name(raw_op)
+    if op.is_empty() { return .Err("unknown operation: ${raw_op}") }
+    validate_refs(v, prior, idx)?
+    if op == "tab.open" {
+        check_allowed(v, op, ["op", "url", "urls", "window", "profile", "group", "pin", "pinned", "activate", "before", "after", "background"])?
+        let has_url = field_present(v, "url")
+        let has_urls = field_present(v, "urls")
+        if !has_url && !has_urls { return .Err("tab.open needs url or urls") }
+        if has_url { let _ = req_str(v, "url")? }
+        if has_urls {
+            if v.get_view("urls") is .Some(x) {
+                match x {
+                    .List { items } => {
+                        if items.len() == 0u64 { return .Err("urls must not be empty") }
+                        for i in 0..items.len() {
+                            if items.get(i).as_str() is .None { return .Err("urls must contain strings") }
+                        }
+                    }
+                    _ => return .Err("urls must be an array of strings")
+                }
+            }
+        }
+        let _ = opt_bool_type(v, "activate")?
+        let _ = opt_bool_type(v, "background")?
+    } else if op == "tab.activate" || op == "tab.close" || op == "tab.pin" || op == "tab.unpin" || op == "tab.mute" || op == "tab.unmute" || op == "tab.sleep" || op == "tab.wake" {
+        check_allowed(v, op, ["op", "tab", "tabs", "as", "row", "tile"])?
+        req_str_or_tabs(v)?
+        if op == "tab.pin" {
+            if field_present(v, "as") {
+                let a = req_str(v, "as")?
+                if a != "row" && a != "tile" { return .Err("as must be row or tile") }
+            }
+            let _ = opt_bool_type(v, "row")?
+            let _ = opt_bool_type(v, "tile")?
+        }
+    } else if op == "tab.move" {
+        check_allowed(v, op, ["op", "tab", "tabs", "group", "top", "window", "profile", "before", "after"])?
+        req_str_or_tabs(v)?
+        if !has_any(v, ["group", "top", "window", "profile", "before", "after"]) { return .Err("tab.move needs a destination (group/top/window/profile/before/after)") }
+        let _ = opt_bool_type(v, "top")?
+    } else if op == "tab.rename" {
+        check_allowed(v, op, ["op", "tab", "name", "title"])?
+        let _ = req_str(v, "tab")?
+        if !field_present(v, "name") && !field_present(v, "title") { return .Err("tab.rename needs name") }
+        if field_present(v, "name") { let _ = opt_str(v, "name")? }
+        if field_present(v, "title") { let _ = opt_str(v, "title")? }
+    } else if op == "tab.icon" {
+        check_allowed(v, op, ["op", "tab", "icon"])?
+        let _ = req_str(v, "tab")?
+        if !field_present(v, "icon") { return .Err("tab.icon needs icon (string or null)") }
+    } else if op == "tab.navigate" {
+        check_allowed(v, op, ["op", "tab", "url"])?
+        let _ = req_str(v, "tab")?
+        let _ = req_str(v, "url")?
+    } else if op == "tab.reload" {
+        check_allowed(v, op, ["op", "tab", "bypass_cache", "bypassCache"])?
+        let _ = req_str(v, "tab")?
+        let _ = opt_bool_type(v, "bypass_cache")?
+    } else if op == "group.create" {
+        check_allowed(v, op, ["op", "name", "tabs", "urls", "url", "icon", "color", "collapsed", "pinned", "parent", "window", "profile", "before", "after"])?
+        if !has_any(v, ["name", "tabs", "urls", "url"]) { return .Err("group.create needs name, tabs or urls") }
+        if field_present(v, "tabs") {
+            if v.get_view("tabs") is .Some(x) {
+                match x { .List { items } => {
+                    if items.len() == 0u64 { return .Err("tabs must not be empty") }
+                    for i in 0..items.len() { if items.get(i).as_str() is .None { return .Err("tabs must contain strings") } }
+                }, _ => return .Err("tabs must be an array of strings") }
+            }
+        }
+        if field_present(v, "urls") {
+            if v.get_view("urls") is .Some(x) {
+                match x { .List { items } => {
+                    if items.len() == 0u64 { return .Err("urls must not be empty") }
+                    for i in 0..items.len() { if items.get(i).as_str() is .None { return .Err("urls must contain strings") } }
+                }, _ => return .Err("urls must be an array of strings") }
+            }
+        }
+        if field_present(v, "color") {
+            let c = req_str(v, "color")?
+            if !color_ok(c) { return .Err("invalid group color: ${c}") }
+        }
+        let _ = opt_bool_type(v, "collapsed")?
+        let _ = opt_bool_type(v, "pinned")?
+    } else if op == "group.update" {
+        check_allowed(v, op, ["op", "group", "name", "icon", "color", "collapsed", "collapse", "expand", "reset_icon"])?
+        let _ = req_str(v, "group")?
+        if !has_any(v, ["name", "icon", "color", "collapsed", "collapse", "expand", "reset_icon"]) {
+            return .Err("group.update needs a change: name, icon, color, collapsed")
+        }
+        if field_present(v, "color") {
+            let c = req_str(v, "color")?
+            if !color_ok(c) { return .Err("invalid group color: ${c}") }
+        }
+        let _ = opt_bool_type(v, "collapsed")?
+    } else if op == "group.move" {
+        check_allowed(v, op, ["op", "group", "parent", "top", "pin", "pinned", "unpin", "window", "profile", "before", "after"])?
+        let _ = req_str(v, "group")?
+        if !has_any(v, ["parent", "top", "pin", "pinned", "unpin", "window", "profile", "before", "after"]) {
+            return .Err("group.move needs a destination")
+        }
+        let _ = opt_bool_type(v, "top")?
+        let _ = opt_bool_type(v, "pin")?
+        let _ = opt_bool_type(v, "pinned")?
+        let _ = opt_bool_type(v, "unpin")?
+    } else if op == "group.pin" || op == "group.unpin" || op == "group.ungroup" || op == "group.close" || op == "group.delete" {
+        check_allowed(v, op, ["op", "group"])?
+        let _ = req_str(v, "group")?
+    } else if op == "window.create" {
+        check_allowed(v, op, ["op", "profile", "url", "layout", "private", "container"])?
+        if field_present(v, "layout") {
+            let l = req_str(v, "layout")?
+            if l != "sidebar" && l != "top" { return .Err("layout must be sidebar or top") }
+        }
+        let _ = opt_bool_type(v, "private")?
+    } else if op == "window.close" || op == "window.focus" || op == "window.merge" {
+        check_allowed(v, op, ["op", "window"])?
+        let _ = req_str(v, "window")?
+    } else if op == "window.switch_profile" {
+        check_allowed(v, op, ["op", "window", "profile"])?
+        let _ = req_str(v, "window")?
+        let _ = req_str(v, "profile")?
+    } else if op == "window.set_layout" {
+        check_allowed(v, op, ["op", "window", "layout", "tabs_shown", "tabsShown"])?
+        let _ = req_str(v, "window")?
+        if field_present(v, "layout") {
+            let l = req_str(v, "layout")?
+            if l != "sidebar" && l != "top" { return .Err("layout must be sidebar or top") }
+        }
+        let _ = opt_bool_type(v, "tabs_shown")?
+    } else if op == "split.create" {
+        check_allowed(v, op, ["op", "tabs", "orientation"])?
+        if v.get_view("tabs") is .Some(x) {
+            match x {
+                .List { items } => {
+                    if items.len() < 2u64 { return .Err("split.create needs 2 or 3 tabs") }
+                    if items.len() > 3u64 { return .Err("split.create supports at most 3 panes") }
+                    for i in 0..items.len() {
+                        if items.get(i).as_str() is .Some(s) {
+                            if s.trim().is_empty() { return .Err("tabs must not be empty") }
+                        } else {
+                            return .Err("tabs must contain strings")
+                        }
+                    }
+                }
+                _ => return .Err("tabs must be an array of strings")
+            }
+        } else { return .Err("split.create needs tabs") }
+        let _ = validate_orientation(v, "orientation")?
+    } else if op == "split.separate" || op == "split.flip" {
+        check_allowed(v, op, ["op", "split"])?
+        let _ = req_str(v, "split")?
+    } else if op == "split.remove_tab" {
+        check_allowed(v, op, ["op", "tab", "split"])?
+        let _ = req_str(v, "tab")?
+    } else if op == "split.resize" {
+        check_allowed(v, op, ["op", "split", "sizes"])?
+        let _ = req_str(v, "split")?
+        if v.get_view("sizes") is .Some(x) {
+            match x {
+                .List { items } => {
+                    if items.len() < 2u64 { return .Err("split.resize needs at least 2 sizes") }
+                    if items.len() > 3u64 { return .Err("split.resize supports at most 3 panes") }
+                    for i in 0..items.len() {
+                        let it = items.get(i)
+                        let n = if it.as_f64() is .Some(f) { f } else if it.as_u64() is .Some(u) { u.to_f64() } else { -1.0 }
+                        if n <= 0.0 || n > 1000000.0 { return .Err("split sizes must be positive numbers") }
+                    }
+                }
+                _ => return .Err("sizes must be an array of numbers")
+            }
+        } else { return .Err("split.resize needs sizes") }
+    } else if op == "split.set_orientation" {
+        check_allowed(v, op, ["op", "split", "orientation"])?
+        let _ = req_str(v, "split")?
+        if !field_present(v, "orientation") { return .Err("split.set_orientation needs orientation") }
+        let _ = validate_orientation(v, "orientation")?
+    } else if op == "bookmark.folder.create" {
+        check_allowed(v, op, ["op", "title", "name", "profile", "parent", "index"])?
+        if !field_present(v, "title") && !field_present(v, "name") { return .Err("bookmark.folder.create needs title") }
+        if field_present(v, "title") { let _ = req_str(v, "title")? }
+        let _ = opt_u64_type(v, "index")?
+    } else if op == "bookmark.add" {
+        check_allowed(v, op, ["op", "url", "title", "profile", "parent", "index"])?
+        let _ = req_str(v, "url")?
+        let _ = opt_u64_type(v, "index")?
+    } else if op == "bookmark.move" {
+        check_allowed(v, op, ["op", "ids", "id", "parent", "index"])?
+        if !has_any(v, ["ids", "id"]) { return .Err("bookmark.move needs ids") }
+        let _ = req_str(v, "parent")?
+        let _ = opt_u64_type(v, "index")?
+    } else if op == "bookmark.update" {
+        check_allowed(v, op, ["op", "id", "title", "url"])?
+        let _ = req_str(v, "id")?
+        if !has_any(v, ["title", "url"]) { return .Err("bookmark.update needs title or url") }
+    } else if op == "bookmark.remove" {
+        check_allowed(v, op, ["op", "ids", "id"])?
+        if !has_any(v, ["ids", "id"]) { return .Err("bookmark.remove needs ids") }
+    } else if op == "page.click" {
+        check_allowed(v, op, ["op", "tab", "ref", "selector", "text", "text_quote", "force", "button", "click_count", "clickCount", "modifiers", "snapshot_gen", "x", "y"])?
+        let has_target = has_any(v, ["ref", "selector", "text", "text_quote"]) || (field_present(v, "x") && field_present(v, "y"))
+        if !has_target { return .Err("page.click needs ref, selector, text_quote, text or x+y") }
+        let _ = opt_bool_type(v, "force")?
+        let _ = opt_u64_type(v, "modifiers")?
+    } else if op == "page.fill" {
+        check_allowed(v, op, ["op", "tab", "ref", "selector", "text_quote", "value", "text", "clear", "submit", "snapshot_gen"])?
+        if !has_any(v, ["ref", "selector", "text_quote"]) { return .Err("page.fill needs ref, selector or text_quote") }
+        if !has_any(v, ["value", "text"]) { return .Err("page.fill needs value") }
+        let _ = opt_bool_type(v, "clear")?
+        let _ = opt_bool_type(v, "submit")?
+    } else if op == "page.press" {
+        check_allowed(v, op, ["op", "tab", "ref", "selector", "text_quote", "key", "code", "snapshot_gen"])?
+        let _ = req_str(v, "key")?
+    } else if op == "page.navigate" {
+        check_allowed(v, op, ["op", "tab", "url"])?
+        let _ = req_str(v, "url")?
+    } else if op == "page.wait" {
+        check_allowed(v, op, ["op", "tab", "selector", "text", "text_quote", "url", "ms", "timeout_ms", "timeoutMs", "quiet_ms", "quietMs", "state", "load"])?
+        let _ = opt_u64_type(v, "ms")?
+        let _ = opt_u64_type(v, "timeout_ms")?
+        let _ = opt_u64_type(v, "timeoutMs")?
+    } else if op == "page.observe" {
+        check_allowed(v, op, ["op", "tab", "page", "mode", "max_refs", "max_chars", "text_query", "context", "summary_max_chars"])?
+        if field_present(v, "page") {
+            let p = req_str(v, "page")?
+            if p != "off" && p != "summary" && p != "blocks" && p != "media" { return .Err("page must be off, summary, blocks or media") }
+        }
+        if field_present(v, "mode") {
+            let p = req_str(v, "mode")?
+            if p != "off" && p != "summary" && p != "blocks" && p != "media" { return .Err("mode must be off, summary, blocks or media") }
+        }
+    } else if op == "page.highlight" || op == "page.reveal" {
+        check_allowed(v, op, ["op", "tab", "ref", "selector", "text_quote", "reveal", "snapshot_gen"])?
+        if !has_any(v, ["ref", "selector", "text_quote"]) { return .Err("${op} needs ref, selector or text_quote") }
+        let _ = opt_bool_type(v, "reveal")?
+    } else if op == "media.play" || op == "media.pause" {
+        check_allowed(v, op, ["op", "tab"])?
+    } else if op == "media.seek" {
+        check_allowed(v, op, ["op", "tab", "seconds", "relative"])?
+        if v.get_view("seconds") is .Some(x) {
+            let ok = x.as_f64().is_some() || x.as_u64().is_some() || x.as_i64().is_some()
+            if !ok { return .Err("seconds must be a number") }
+        } else { return .Err("media.seek needs seconds") }
+        let _ = opt_bool_type(v, "relative")?
+    } else {
+        return .Err("unknown operation: ${raw_op}")
+    }
+    .Ok(op)
+}
+
+fn parse_apply_args(args_json: str) -> Result<ApplyArgs, str> {
+    let v = match parse_object(args_json) {
+        .Some(x) => x
+        .None => return .Err("Invalid JSON arguments".clone())
+    }
+    let bad = reject_unknown_keys(v, ["observation_id", "plan_id", "because", "dry_run", "ops"])
+    if !bad.is_empty() { return .Err(bad) }
+    let out = ApplyArgs {}
+    for k in ["observation_id", "plan_id", "because"] {
+        if v.get_view(k) is .Some(x) {
+            if x.as_str() is .None { return .Err("${k} must be a string") }
+        }
+    }
+    if field_present(v, "dry_run") {
+        if v.get_view("dry_run") is .Some(x) {
+            if x.as_bool() is .None { return .Err("dry_run must be a boolean") }
+        }
+    }
+    out.observation_id = jstr(v, "observation_id", "")
+    out.plan_id = jstr(v, "plan_id", "")
+    out.because = jstr(v, "because", "")
+    out.dry_run = jbool(v, "dry_run", false)
+    if !field_present(v, "ops") { return .Err("ops is required") }
+    let prior = Vec.new<str>()
+    match v.get_view("ops") {
+        .Some(x) => match x {
+            .List { items } => {
+                if items.len() == 0u64 { return .Err("ops must not be empty") }
+                if items.len() > 100u64 { return .Err("ops supports at most 100 operations") }
+                for i in 0..items.len() {
+                    let item = items.get(i)
+                    let opname = validate_op(item, prior.clone(), i)?
+                    prior.push(opname)
+                    out.ops.push(item.clone())
+                }
+            }
+            _ => return .Err("ops must be an array")
+        }
+        _ => return .Err("ops is required")
+    }
+    .Ok(out)
+}
+
+fn ref_find(refs: Vec<RefEntry>, idx: u64, field: str) -> Option<RefField> {
+    for i in 0..refs.len() {
+        if refs[i].index == idx {
+            let entry = refs[i]
+            for j in 0..entry.fields.len() {
+                if entry.fields[j].name == field { return .Some(entry.fields[j].clone()) }
+            }
+            return Option.None
+        }
+    }
+    return Option.None
+}
+
+fn ref_primary(refs: Vec<RefEntry>, idx: u64) -> Option<RefField> {
+    for i in 0..refs.len() {
+        if refs[i].index == idx {
+            let entry = refs[i]
+            if entry.fields.len() > 0u64 { return .Some(entry.fields[0u64].clone()) }
+            return .None
+        }
+    }
+    .None
+}
+
+fn resolve_ref_field(raw: str, refs: Vec<RefEntry>) -> Option<RefField> {
+    if !raw.starts_with("$") { return .None }
+    let spec = match parse_ref_spec(raw) {
+        .Ok(s) => s
+        .Err(_) => return .None
+    }
+    if spec.field.is_empty() { ref_primary(refs, spec.idx) } else { ref_find(refs, spec.idx, spec.field) }
+}
+
+fn resolve_str(raw: str, refs: Vec<RefEntry>) -> str {
+    if !raw.starts_with("$") { return raw.clone() }
+    if resolve_ref_field(raw, refs) is .Some(f) {
+        if !f.single.is_empty() { return f.single.clone() }
+        if f.list.len() > 0u64 { return f.list[0u64].clone() }
+    }
+    raw.clone()
+}
+
+fn resolve_str_list(items: Vec<str>, refs: Vec<RefEntry>) -> Vec<str> {
+    let out = Vec.new<str>()
+    for i in 0..items.len() {
+        let raw = items[i]
+        if raw.starts_with("$") {
+            if resolve_ref_field(raw, refs) is .Some(f) {
+                if f.list.len() > 0u64 {
+                    for j in 0..f.list.len() { out.push(f.list[j].clone()) }
+                } else if !f.single.is_empty() {
+                    out.push(f.single.clone())
+                }
+                continue
+            }
+        }
+        out.push(raw.clone())
+    }
+    out
+}
+
+fn ref_field(name: str, single: str, list: Vec<str>) -> RefField {
+    let fixed = list.clone()
+    if fixed.len() == 0u64 && !single.is_empty() { fixed.push(single.clone()) }
+    let one = if !single.is_empty() { single } else if fixed.len() > 0u64 { fixed[0u64].clone() } else { "".clone() }
+    RefField { name: name.clone(), single: one, list: fixed }
+}
+
+fn add_refs(mut refs: Vec<RefEntry>, idx: u64, op: str, raw_result: str, before_tabs: Vec<str>, before_groups: Vec<str>) {
+    let fields = Vec.new<RefField>()
+    if op == "tab.open" {
+        let result_root = parse_json_root(raw_result)
+        let new_tabs = Vec.new<str>()
+        if result_root is .Some(rr) {
+            let after = ids_named(rr, "tabs")
+            new_tabs = diff_ids(after, before_tabs)
+            if new_tabs.is_empty() {
+                new_tabs = ids_from_first_result(rr, "tabs")
+            }
+        }
+        let single = if new_tabs.len() > 0u64 { new_tabs[0u64].clone() } else { "".clone() }
+        fields.push(ref_field("tab", single, new_tabs.clone()))
+        fields.push(ref_field("tabs", single, new_tabs))
+    } else if op == "group.create" {
+        let result_root = parse_json_root(raw_result)
+        let group_id = "".clone()
+        let new_tabs = Vec.new<str>()
+        if result_root is .Some(rr) {
+            let after_g = ids_named(rr, "groups")
+            let ng = diff_ids(after_g, before_groups)
+            if ng.len() > 0u64 { group_id = ng[ng.len() - 1u64].clone() }
+            if group_id.is_empty() {
+                let gids = ids_from_first_result(rr, "group")
+                if gids.len() > 0u64 { group_id = gids[0u64].clone() }
+            }
+            let after_t = ids_named(rr, "tabs")
+            new_tabs = diff_ids(after_t, before_tabs)
+            if new_tabs.is_empty() { new_tabs = ids_from_first_result(rr, "tabs") }
+        }
+        fields.push(ref_field("group", group_id.clone(), [group_id].to_vec()))
+        let single = if new_tabs.len() > 0u64 { new_tabs[0u64].clone() } else { "".clone() }
+        fields.push(ref_field("tabs", single, new_tabs))
+    }
+    if fields.len() > 0u64 {
+        refs.push(RefEntry { index: idx, fields })
+    }
+}
+
+fn ids_named(root: std.json.Value, key: str) -> Vec<str> {
+    let out = Vec.new<str>()
+    if root.get_view(key) is .Some(x) {
+        match x {
+            .List { items } => {
+                for i in 0..items.len() {
+                    let item = items.get(i)
+                    let id = jstr(item, "id", "")
+                    if id.is_empty() {
+                        let tid = jstr(item, "tab", "")
+                        if !tid.is_empty() { out.push(tid.clone()) }
+                    } else { out.push(id.clone()) }
+                }
+            }
+            _ => ()
+        }
+    }
+    out
+}
+
+fn ids_from_first_result(root: std.json.Value, key: str) -> Vec<str> {
+    let out = Vec.new<str>()
+    if root.get_view("results") is .Some(x) {
+        match x {
+            .List { items } => {
+                if items.len() > 0u64 {
+                    let first = items.get(0u64)
+                    if key == "tabs" {
+                        if first.get_view("tabs") is .Some(tv) {
+                            match tv {
+                                .List { items: tis } => ()
+                                _ => ()
+                            }
+                            match tv {
+                                .List { items } => {
+                                    for i in 0..items.len() {
+                                        if items.get(i).as_str() is .Some(s) { out.push(s.clone()) }
+                                    }
+                                }
+                                _ => ()
+                            }
+                        }
+                        for k in 0..1 {
+                            let v = jstr(first, "tab", "")
+                            if !v.is_empty() { out.push(v) }
+                        }
+                    } else {
+                        let direct = jstr(first, key, "")
+                        if !direct.is_empty() { out.push(direct) }
+                        if key == "group" {
+                            let alt = jstr(first, "group", jstr(first, "id", ""))
+                            if !alt.is_empty() && !out.contains(alt) { out.push(alt.clone()) }
+                        }
+                    }
+                }
+            }
+            _ => ()
+        }
+    }
+    out
+}
+
+fn diff_ids(after: Vec<str>, before: Vec<str>) -> Vec<str> {
+    let out = Vec.new<str>()
+    for i in 0..after.len() {
+        if !before.contains(after[i]) { out.push(after[i].clone()) }
+    }
+    out
+}
+
+fn ids_field_from_json(text: str, root_key: str) -> Vec<str> {
+    let out = Vec.new<str>()
+    let root = match parse_json_root(text) {
+        .Some(v) => v
+        .None => return out
+    }
+    if !root_key.is_empty() {
+        return ids_named(root, root_key)
+    }
+    match root {
+        .List { items } => {
+            for i in 0..items.len() {
+                let id = jstr(items.get(i), "id", "")
+                if !id.is_empty() { out.push(id) }
+            }
+        }
+        .Object { .. } => {
+            let items = ids_named(root, "items")
+            return items
+        }
+        _ => ()
+    }
+    out
+}
+
+fn read_state_ids() -> (Vec<str>, Vec<str>) needs { std.sys.Process, std.sys.Env, std.sys.Fs } {
+    let tr = run_ardia(["call", "tabs.list", "--json"], 5_000_000_000u64)
+    let gr = run_ardia(["call", "tabGroups.list", "--json"], 5_000_000_000u64)
+    let tabs = if tr.ok { ids_field_from_json(tr.out, "") } else { Vec.new<str>() }
+    let groups = if gr.ok { ids_field_from_json(gr.out, "items") } else { Vec.new<str>() }
+    (tabs, groups)
+}
+
+fn field_str_any(v: std.json.Value, keys: [str], fallback: str) -> str {
+    for k in keys {
+        if v.get_view(k) is .Some(x) {
+            if x.as_str() is .Some(s) { return s.clone() }
+        }
+    }
+    fallback.clone()
+}
+
+fn field_has_any(v: std.json.Value, keys: [str]) -> bool {
+    for k in keys {
+        if field_present(v, k) { return true }
+    }
+    false
+}
+
+fn push_raw_field(mut parts: Vec<str>, out_key: str, v: std.json.Value, src_key: str) {
+    if v.get_view(src_key) is .Some(x) {
+        parts.push(j_fld(out_key, encode_raw_view(x)))
+    }
+}
+
+fn push_str_field(mut parts: Vec<str>, out_key: str, v: std.json.Value, src_key: str, refs: Vec<RefEntry>, is_ref: bool, allow_null: bool) {
+    if v.get_view(src_key) is .Some(x) {
+        if x.as_str() is .Some(s) {
+            let val = if is_ref { resolve_str(s, refs) } else { s.clone() }
+            parts.push(j_s(out_key, val))
+        } else if allow_null && x.kind() is .Null {
+            parts.push(j_fld(out_key, "null"))
+        } else {
+            parts.push(j_fld(out_key, encode_raw_view(x)))
+        }
+    }
+}
+
+fn push_list_field(mut parts: Vec<str>, out_key: str, v: std.json.Value, src_key: str, refs: Vec<RefEntry>, is_ref: bool) {
+    if v.get_view(src_key) is .Some(x) {
+        match x {
+            .List { items } => {
+                let vals = Vec.new<str>()
+                for i in 0..items.len() {
+                    if items.get(i).as_str() is .Some(s) { vals.push(s.clone()) }
+                }
+                if is_ref { vals = resolve_str_list(vals, refs) }
+                parts.push(j_fld(out_key, j_arr(j_strs(vals))))
+            }
+            _ => ()
+        }
+    }
+}
+
+fn g_str(v: std.json.Value, key: str, fallback: str) -> str { jstr(v, key, fallback) }
+fn g_bool(v: std.json.Value, key: str, fallback: bool) -> bool { jbool(v, key, fallback) }
+
+fn op_tab_ids(v: std.json.Value, refs: Vec<RefEntry>) -> Vec<str> {
+    let out = Vec.new<str>()
+    if field_present(v, "tab") {
+        let raw = g_str(v, "tab", "")
+        if !raw.is_empty() {
+            let r = resolve_str(raw, refs)
+            if !r.is_empty() { out.push(r) }
+        }
+    }
+    if field_present(v, "tabs") {
+        let raw = str_list(v, "tabs")
+        let resolved = resolve_str_list(raw, refs)
+        for x in resolved { out.push(x.clone()) }
+    }
+    out
+}
+
+fn op_single_tab(v: std.json.Value, refs: Vec<RefEntry>) -> str {
+    let ids = op_tab_ids(v, refs)
+    if ids.len() > 0u64 { ids[0u64].clone() } else { "".clone() }
+}
+
+fn compile_apply_op(v: std.json.Value, op: str, refs: Vec<RefEntry>) -> str {
+    let p = Vec.new<str>()
+    p.push(j_s("op", if op == "tab.open" { "open".clone() } else if op == "group.pin" || op == "group.unpin" { "group.move".clone() } else { op.clone() }))
+    if op == "tab.open" {
+        let urls = Vec.new<str>()
+        if field_present(v, "urls") {
+            let list = str_list(v, "urls")
+            for u in list { urls.push(u.clone()) }
+        }
+        if field_present(v, "url") {
+            let u = g_str(v, "url", "")
+            if !u.is_empty() { urls.push(u) }
+        }
+        p.push(j_fld("urls", j_arr(j_strs(urls))))
+        if field_present(v, "group") { push_str_field(mut p, "group", v, "group", refs, true, false) }
+        if field_present(v, "pin") {
+            if v.get_view("pin") is .Some(x) {
+                if x.as_str() is .Some(s) { p.push(j_s("pin", s)) }
+                else if x.as_bool() is .Some(b) { if b { p.push(j_s("pin", "tile")) } }
+            }
+        } else if field_present(v, "pinned") && g_bool(v, "pinned", false) {
+            p.push(j_s("pin", "tile"))
+        }
+        let activate = g_bool(v, "activate", false)
+        if field_present(v, "background") && !g_bool(v, "background", true) { activate = true }
+        if activate { p.push(j_b("activate", true)) }
+        if field_present(v, "before") { push_str_field(mut p, "before", v, "before", refs, true, false) }
+        if field_present(v, "after") { push_str_field(mut p, "after", v, "after", refs, true, false) }
+        if field_present(v, "window") { push_str_field(mut p, "window", v, "window", refs, true, false) }
+        if field_present(v, "profile") { push_str_field(mut p, "profile", v, "profile", refs, false, false) }
+        return j_obj(p)
+    }
+    if op == "tab.activate" {
+        p.push(j_s("tab", op_single_tab(v, refs)))
+        return j_obj(p)
+    }
+    if op == "tab.close" || op == "tab.unpin" || op == "tab.mute" || op == "tab.unmute" || op == "tab.sleep" || op == "tab.wake" {
+        p.push(j_fld("tabs", j_arr(j_strs(op_tab_ids(v, refs)))))
+        return j_obj(p)
+    }
+    if op == "tab.pin" {
+        p.push(j_fld("tabs", j_arr(j_strs(op_tab_ids(v, refs)))))
+        if field_present(v, "as") { p.push(j_s("as", g_str(v, "as", "tile"))) }
+        else if field_present(v, "row") && g_bool(v, "row", false) { p.push(j_s("as", "row")) }
+        else if field_present(v, "tile") && g_bool(v, "tile", false) { p.push(j_s("as", "tile")) }
+        return j_obj(p)
+    }
+    if op == "tab.move" {
+        p.push(j_fld("tabs", j_arr(j_strs(op_tab_ids(v, refs)))))
+        if field_present(v, "group") { push_str_field(mut p, "group", v, "group", refs, true, false) }
+        else if g_bool(v, "top", false) { p.push(j_s("group", "")) } // replaced below with null
+        if field_present(v, "top") && g_bool(v, "top", false) {
+            // remove prior empty group marker if any by appending null after; duplicate keys invalid, so only handle cleanly
+        }
+        if field_present(v, "window") { push_str_field(mut p, "window", v, "window", refs, true, false) }
+        if field_present(v, "profile") { push_str_field(mut p, "profile", v, "profile", refs, false, false) }
+        if field_present(v, "before") { push_str_field(mut p, "before", v, "before", refs, true, false) }
+        if field_present(v, "after") { push_str_field(mut p, "after", v, "after", refs, true, false) }
+        return fix_tab_move_group(p, v)
+    }
+    if op == "tab.rename" {
+        p.push(j_s("tab", op_single_tab(v, refs)))
+        let name = field_str_any(v, ["name", "title"], "")
+        p.push(j_s("title", name))
+        return j_obj(p)
+    }
+    if op == "tab.icon" {
+        p.push(j_s("tab", op_single_tab(v, refs)))
+        if field_present(v, "icon") { push_raw_field(mut p, "icon", v, "icon") }
+        return j_obj(p)
+    }
+    if op == "group.create" {
+        if field_present(v, "tabs") { push_list_field(mut p, "tabs", v, "tabs", refs, true) }
+        if field_present(v, "urls") { push_list_field(mut p, "urls", v, "urls", refs, false) }
+        else if field_present(v, "url") {
+            let u = g_str(v, "url", "")
+            if !u.is_empty() { p.push(j_fld("urls", j_arr([j_quote(u)]))) }
+        }
+        for k in ["name", "icon", "color"] {
+            if field_present(v, k) { push_raw_field(mut p, k, v, k) }
+        }
+        if field_present(v, "collapsed") { p.push(j_b("collapsed", g_bool(v, "collapsed", false))) }
+        if field_present(v, "pinned") { p.push(j_b("pinned", g_bool(v, "pinned", false))) }
+        if field_present(v, "parent") { push_str_field(mut p, "parent", v, "parent", refs, true, true) }
+        if field_present(v, "window") { push_str_field(mut p, "window", v, "window", refs, true, false) }
+        if field_present(v, "profile") { push_str_field(mut p, "profile", v, "profile", refs, false, false) }
+        if field_present(v, "before") { push_str_field(mut p, "before", v, "before", refs, true, false) }
+        if field_present(v, "after") { push_str_field(mut p, "after", v, "after", refs, true, false) }
+        return j_obj(p)
+    }
+    if op == "group.update" {
+        p.push(j_s("group", resolve_str(g_str(v, "group", ""), refs)))
+        for k in ["name", "icon", "color"] {
+            if field_present(v, k) { push_raw_field(mut p, k, v, k) }
+        }
+        if field_present(v, "collapsed") { p.push(j_b("collapsed", g_bool(v, "collapsed", false))) }
+        else if field_present(v, "collapse") { p.push(j_b("collapsed", true)) }
+        else if field_present(v, "expand") { p.push(j_b("collapsed", false)) }
+        if field_present(v, "reset_icon") && g_bool(v, "reset_icon", false) { p.push(j_fld("icon", "null")) }
+        return j_obj(p)
+    }
+    if op == "group.move" || op == "group.pin" || op == "group.unpin" {
+        p.push(j_s("group", resolve_str(g_str(v, "group", ""), refs)))
+        if field_present(v, "parent") { push_str_field(mut p, "parent", v, "parent", refs, true, true) }
+        else if field_present(v, "top") && g_bool(v, "top", false) { p.push(j_fld("parent", "null")) }
+        if op == "group.pin" { p.push(j_b("pinned", true)) }
+        else if op == "group.unpin" { p.push(j_b("pinned", false)) }
+        else if field_present(v, "pin") { p.push(j_b("pinned", g_bool(v, "pin", true))) }
+        else if field_present(v, "pinned") { p.push(j_b("pinned", g_bool(v, "pinned", true))) }
+        else if field_present(v, "unpin") { p.push(j_b("pinned", !g_bool(v, "unpin", true))) }
+        if field_present(v, "window") { push_str_field(mut p, "window", v, "window", refs, true, false) }
+        if field_present(v, "profile") { push_str_field(mut p, "profile", v, "profile", refs, false, false) }
+        if field_present(v, "before") { push_str_field(mut p, "before", v, "before", refs, true, false) }
+        if field_present(v, "after") { push_str_field(mut p, "after", v, "after", refs, true, false) }
+        return j_obj(p)
+    }
+    if op == "group.ungroup" || op == "group.close" || op == "group.delete" {
+        p.push(j_s("group", resolve_str(g_str(v, "group", ""), refs)))
+        return j_obj(p)
+    }
+    j_obj(p)
+}
+
+fn fix_tab_move_group(p: Vec<str>, v: std.json.Value) -> str {
+    let out = Vec.new<str>()
+    let has_group = field_present(v, "group")
+    let top = !has_group && field_present(v, "top") && g_bool(v, "top", false)
+    for i in 0..p.len() {
+        let s = p[i]
+        if s.starts_with("\"group\":\"\"") && top {
+            out.push(j_fld("group", "null"))
+        } else {
+            out.push(s.clone())
+        }
+    }
+    if top {
+        let has = false
+        for i in 0..out.len() {
+            if out[i].starts_with("\"group\":") { has = true; break }
+        }
+        if !has { out.push(j_fld("group", "null")) }
+    }
+    j_obj(out)
+}
+
+fn apply_temp_path(suffix: str) -> str needs { std.sys.Process } {
+    let pid = std.sys.Process.pid()
+    "/tmp/opencode/ardia-companion-apply-${pid}-${suffix}.json"
+}
+
+fn write_and_apply(ops_json: str, suffix: str) -> CmdOut needs { std.sys.Process, std.sys.Env, std.sys.Fs } {
+    let path = apply_temp_path(suffix)
+    let _ = try { std.sys.write_text(path.clone(), ops_json)?; () } catch { std.sys.IoError { .. } => return CmdOut { ok: false, out: "", err: "could not write apply payload".clone(), code: 255u8 } }
+    let r = run_ardia(["apply", "--json", path.clone()], 15_000_000_000u64)
+    let _ = run_command("/bin/rm", ["-f", path], 1_000_000_000u64)
+    r
+}
+
+fn apply_error_from(out: CmdOut) -> str {
+    let from_out = parse_object(out.out.trim())
+    if from_out is .Some(v) {
+        let e = jstr(v, "error", "")
+        if !e.is_empty() { return e }
+    }
+    let from_err = parse_object(out.err.trim())
+    if from_err is .Some(v) {
+        let e = jstr(v, "error", "")
+        if !e.is_empty() { return e }
+    }
+    trim_error(if !out.err.trim().is_empty() { out.err } else { out.out }, "apply failed")
+}
+
+fn apply_applied_count(out: CmdOut) -> u64 {
+    if parse_object(out.out.trim()) is .Some(v) {
+        return ju64(v, "applied", 0u64)
+    }
+    if parse_object(out.err.trim()) is .Some(v) {
+        return ju64(v, "applied", 0u64)
+    }
+    0u64
+}
+
+fn result_first_item(root: std.json.Value) -> str {
+    if root.get_view("results") is .Some(x) {
+        match x {
+            .List { items } => {
+                if items.len() > 0u64 { return encode_raw_view(items.get(0u64)) }
+            }
+            _ => ()
+        }
+    }
+    "null".clone()
+}
+
+fn apply_receipt_ok_result(root: std.json.Value) -> str {
+    let parts = Vec.new<str>()
+    parts.push(j_b("ok", true))
+    parts.push(j_u("applied", ju64(root, "applied", 1u64)))
+    let item = result_first_item(root)
+    parts.push(j_fld("result", item))
+    if !jstr(root, "error", "").is_empty() { parts.push(j_s("error", jstr(root, "error", ""))) }
+    j_obj(parts)
+}
+
+fn is_apply_compatible(op: str) -> bool {
+    if op == "tab.open" || op == "tab.move" || op == "tab.pin" || op == "tab.unpin" || op == "tab.activate" { return true }
+    if op == "tab.mute" || op == "tab.unmute" || op == "tab.sleep" || op == "tab.wake" || op == "tab.close" { return true }
+    if op == "tab.rename" || op == "tab.icon" { return true }
+    if op == "group.create" || op == "group.update" || op == "group.move" || op == "group.pin" || op == "group.unpin" { return true }
+    if op == "group.ungroup" || op == "group.close" || op == "group.delete" { return true }
+    false
+}
+
+fn is_creator(op: str) -> bool {
+    op == "tab.open" || op == "group.create"
+}
+
+fn build_method_params(v: std.json.Value, op: str, refs: Vec<RefEntry>) -> (str, str) needs { std.sys.Process, std.sys.Env, std.sys.Fs } {
+    // returns (method, params_json)
+    let p = Vec.new<str>()
+    if op == "tab.navigate" {
+        push_str_field(mut p, "tab", v, "tab", refs, true, false)
+        push_str_field(mut p, "url", v, "url", refs, false, false)
+        return ("tabs.navigate".clone(), j_obj(p))
+    }
+    if op == "tab.reload" {
+        push_str_field(mut p, "tab", v, "tab", refs, true, false)
+        if field_present(v, "bypass_cache") { p.push(j_b("bypassCache", g_bool(v, "bypass_cache", false))) }
+        else if field_present(v, "bypassCache") { p.push(j_b("bypassCache", g_bool(v, "bypassCache", false))) }
+        return ("tabs.reload".clone(), j_obj(p))
+    }
+    if op == "window.create" {
+        if field_present(v, "profile") { push_str_field(mut p, "profile", v, "profile", refs, false, false) }
+        if field_present(v, "url") { push_str_field(mut p, "url", v, "url", refs, false, false) }
+        if field_present(v, "layout") { push_str_field(mut p, "layout", v, "layout", refs, false, false) }
+        if field_present(v, "private") { p.push(j_b("private", g_bool(v, "private", false))) }
+        if field_present(v, "container") { push_str_field(mut p, "container", v, "container", refs, false, false) }
+        return ("windows.create".clone(), j_obj(p))
+    }
+    if op == "window.close" || op == "window.focus" || op == "window.merge" {
+        push_str_field(mut p, "window", v, "window", refs, true, false)
+        let method = if op == "window.close" { "windows.close" } else if op == "window.focus" { "windows.focus" } else { "windows.merge" }
+        return (method.clone(), j_obj(p))
+    }
+    if op == "window.switch_profile" {
+        push_str_field(mut p, "window", v, "window", refs, true, false)
+        push_str_field(mut p, "profile", v, "profile", refs, false, false)
+        return ("windows.switchProfile".clone(), j_obj(p))
+    }
+    if op == "window.set_layout" {
+        push_str_field(mut p, "window", v, "window", refs, true, false)
+        if field_present(v, "layout") { push_str_field(mut p, "layout", v, "layout", refs, false, false) }
+        if field_present(v, "tabs_shown") { p.push(j_b("tabsShown", g_bool(v, "tabs_shown", true))) }
+        else if field_present(v, "tabsShown") { p.push(j_b("tabsShown", g_bool(v, "tabsShown", true))) }
+        return ("windows.setLayout".clone(), j_obj(p))
+    }
+    if op == "split.create" {
+        push_list_field(mut p, "tabs", v, "tabs", refs, true)
+        if field_present(v, "orientation") { push_str_field(mut p, "orientation", v, "orientation", refs, false, false) }
+        return ("splits.create".clone(), j_obj(p))
+    }
+    if op == "split.separate" {
+        push_str_field(mut p, "split", v, "split", refs, true, false)
+        return ("splits.separate".clone(), j_obj(p))
+    }
+    if op == "split.remove_tab" {
+        let tab = resolve_str(g_str(v, "tab", ""), refs)
+        p.push(j_s("tab", tab))
+        return ("splits.removeTab".clone(), j_obj(p))
+    }
+    if op == "split.resize" {
+        push_str_field(mut p, "split", v, "split", refs, true, false)
+        if v.get_view("sizes") is .Some(x) { p.push(j_fld("sizes", encode_raw_view(x))) }
+        return ("splits.resize".clone(), j_obj(p))
+    }
+    if op == "split.flip" {
+        push_str_field(mut p, "split", v, "split", refs, true, false)
+        return ("splits.flip".clone(), j_obj(p))
+    }
+    if op == "split.set_orientation" {
+        push_str_field(mut p, "split", v, "split", refs, true, false)
+        push_str_field(mut p, "orientation", v, "orientation", refs, false, false)
+        return ("splits.setOrientation".clone(), j_obj(p))
+    }
+    if op == "bookmark.folder.create" {
+        let title = field_str_any(v, ["title", "name"], "")
+        p.push(j_s("title", title))
+        if field_present(v, "profile") { push_str_field(mut p, "profile", v, "profile", refs, false, false) }
+        if field_present(v, "parent") { push_str_field(mut p, "parent", v, "parent", refs, true, false) }
+        if field_present(v, "index") { p.push(j_u("index", ju64(v, "index", 0u64))) }
+        return ("bookmarks.addFolder".clone(), j_obj(p))
+    }
+    if op == "bookmark.add" {
+        push_str_field(mut p, "url", v, "url", refs, false, false)
+        if field_present(v, "title") { push_str_field(mut p, "title", v, "title", refs, false, false) }
+        if field_present(v, "profile") { push_str_field(mut p, "profile", v, "profile", refs, false, false) }
+        if field_present(v, "parent") { push_str_field(mut p, "parent", v, "parent", refs, true, false) }
+        if field_present(v, "index") { p.push(j_u("index", ju64(v, "index", 0u64))) }
+        return ("bookmarks.add".clone(), j_obj(p))
+    }
+    if op == "bookmark.move" {
+        let ids = Vec.new<str>()
+        if field_present(v, "ids") {
+            let raw = str_list(v, "ids")
+            ids = resolve_str_list(raw, refs)
+        } else if field_present(v, "id") {
+            ids.push(resolve_str(g_str(v, "id", ""), refs))
+        }
+        p.push(j_fld("ids", j_arr(j_strs(ids))))
+        push_str_field(mut p, "parent", v, "parent", refs, true, false)
+        if field_present(v, "index") { p.push(j_u("index", ju64(v, "index", 0u64))) }
+        return ("bookmarks.move".clone(), j_obj(p))
+    }
+    if op == "bookmark.update" {
+        push_str_field(mut p, "id", v, "id", refs, true, false)
+        if field_present(v, "title") { push_str_field(mut p, "title", v, "title", refs, false, false) }
+        if field_present(v, "url") { push_str_field(mut p, "url", v, "url", refs, false, false) }
+        return ("bookmarks.update".clone(), j_obj(p))
+    }
+    if op == "bookmark.remove" {
+        let ids = Vec.new<str>()
+        if field_present(v, "ids") {
+            let raw = str_list(v, "ids")
+            ids = resolve_str_list(raw, refs)
+        } else if field_present(v, "id") {
+            ids.push(resolve_str(g_str(v, "id", ""), refs))
+        }
+        p.push(j_fld("ids", j_arr(j_strs(ids))))
+        return ("bookmarks.remove".clone(), j_obj(p))
+    }
+    if op == "media.play" || op == "media.pause" || op == "media.seek" {
+        let tab = if field_present(v, "tab") { resolve_str(g_str(v, "tab", ""), refs) } else { "".clone() }
+        if tab.is_empty() { tab = active_tab_id_live() }
+        p.push(j_s("tab", tab))
+        if op == "media.play" { p.push(j_s("action", "play")) }
+        else if op == "media.pause" { p.push(j_s("action", "pause")) }
+        else {
+            let relative = g_bool(v, "relative", false)
+            p.push(j_s("action", if relative { "seekBy" } else { "seekTo" }))
+            if v.get_view("seconds") is .Some(x) { p.push(j_fld("seconds", encode_raw_view(x))) }
+        }
+        return ("media.control".clone(), j_obj(p))
+    }
+    ("".clone(), "{}".clone())
+}
+
+fn active_tab_id_live() -> str needs { std.sys.Process, std.sys.Env, std.sys.Fs } {
+    let r = run_ardia(["call", "tabs.list", "--json"], 5_000_000_000u64)
+    if !r.ok { return "".clone() }
+    let items = parse_root_list(r.out)
+    for i in 0..items.len() {
+        if jbool(items[i], "active", false) { return jstr(items[i], "id", "").clone() }
+    }
+    if items.len() > 0u64 { return jstr(items[0u64], "id", "").clone() }
+    "".clone()
+}
+
+fn script_result_object(raw: str) -> Option<std.json.Value> {
+    let root = parse_json_root(raw)?
+    if root.as_str() is .Some(s) { return parse_json_root(s.clone()) }
+    if root.get_view("result") is .Some(rv) { return parse_json_root(encode_raw_view(rv)) }
+    .Some(root)
+}
+
+fn run_browse_script(code: str) -> ToolOutcome needs { std.sys.Process, std.sys.Env, std.sys.Fs } {
+    let r = run_ardia(["browse", "script", "--json", "--close", "-e", code.clone()], 25_000_000_000u64)
+    if r.ok {
+        ToolOutcome { ok: true, text: r.out.trim().clone() }
+    } else {
+        ToolOutcome { ok: false, text: trim_error(r.err, "browse script failed") }
+    }
+}
+
+fn classify_page_failure(text: str) -> str {
+    if text.contains("stale_ref") || text.contains("superseded") || text.contains("stale") { return "stale".clone() }
+    if text.contains("not_found") || text.contains("not found") || text.contains("no element") || text.contains("does not exist") { return "not_found".clone() }
+    "failed".clone()
+}
+
+fn js_target_expr(v: std.json.Value) -> (str, str) {
+    // returns (kind, js_expression) where kind is ref/selector/text
+    if field_present(v, "ref") {
+        let r = g_str(v, "ref", "")
+        return ("ref".clone(), "p.locator(${j_quote(r)})".clone())
+    }
+    if field_present(v, "selector") {
+        let s = g_str(v, "selector", "")
+        return ("selector".clone(), "p.locator(${j_quote(s)})".clone())
+    }
+    let q = field_str_any(v, ["text_quote", "text"], "")
+    ("text".clone(), "p.getByText(${j_quote(q)}, { exact: false }).first()".clone())
+}
+
+fn script_page_action(v: std.json.Value, op: str, refs: Vec<RefEntry>) -> ToolOutcome needs { std.sys.Process, std.sys.Env, std.sys.Fs } {
+    let tab = if field_present(v, "tab") { resolve_str(g_str(v, "tab", ""), refs) } else { active_tab_id_live() }
+    if tab.is_empty() { return ToolOutcome { ok: false, text: j_obj([j_b("ok", false), j_s("error", "no tab selected"), j_s("status", "not_found")]) } }
+    let target = js_target_expr(v)
+    let js = std.text.with_capacity(2048)
+    js.push("const p = await attachTab(")
+    js.push(j_quote(tab))
+    js.push(");\ntry {\n")
+    if op == "page.click" {
+        js.push("  await ")
+        js.push(target.1)
+        js.push(".click({ timeout: 8000 });\n")
+    } else if op == "page.fill" {
+        let value = field_str_any(v, ["value", "text"], "")
+        js.push("  await ")
+        js.push(target.1)
+        js.push(".fill(")
+        js.push(j_quote(value))
+        js.push(", { timeout: 8000 });\n")
+        if field_present(v, "submit") && g_bool(v, "submit", false) {
+            js.push("  await p.press(\"Enter\");\n")
+        }
+    } else if op == "page.press" {
+        let key = g_str(v, "key", "")
+        if field_present(v, "ref") || field_present(v, "selector") || field_present(v, "text_quote") {
+            js.push("  await ")
+            js.push(target.1)
+            js.push(".press(")
+            js.push(j_quote(key))
+            js.push(");\n")
+        } else {
+            js.push("  await p.press(")
+            js.push(j_quote(key))
+            js.push(");\n")
+        }
+    } else if op == "page.wait" {
+        let tm = ju64(v, "timeout_ms", ju64(v, "timeoutMs", 10000u64))
+        if field_present(v, "ms") {
+            js.push("  await p.waitForTimeout(${ju64(v, "ms", 0u64)});\n")
+        } else if field_present(v, "url") {
+            js.push("  await p.waitForURL(")
+            js.push(j_quote(g_str(v, "url", "")))
+            js.push(", { timeout: ${tm} });\n")
+        } else if field_present(v, "selector") {
+            let sel = g_str(v, "selector", "")
+            js.push("  await p.waitForSelector(")
+            js.push(j_quote(sel))
+            js.push(", { timeout: ${tm} });\n")
+        } else {
+            let q = field_str_any(v, ["text_quote", "text"], "")
+            js.push("  await p.wait({ text: ")
+            js.push(j_quote(q))
+            js.push(", timeout: ${tm} });\n")
+        }
+    } else if op == "page.highlight" || op == "page.reveal" {
+        js.push("  await ")
+        js.push(target.1)
+        js.push(".scrollIntoViewIfNeeded();\n")
+    }
+    if op == "page.highlight" && field_present(v, "selector") {
+        let sel = g_str(v, "selector", "")
+        js.push("  let highlighted = false;\n")
+        js.push("  try {\n")
+        js.push("    const doc = await p.cdp(\"DOM.getDocument\", { depth: 0 });\n")
+        js.push("    const q = await p.cdp(\"DOM.querySelector\", { nodeId: doc.root.nodeId, selector: ")
+        js.push(j_quote(sel))
+        js.push(" });\n")
+        js.push("    if (q && q.nodeId) { await p.cdp(\"Overlay.enable\", {}); await p.cdp(\"Overlay.highlightNode\", { nodeId: q.nodeId, highlightConfig: { showInfo: true } }); highlighted = true; }\n")
+        js.push("  } catch (_) {}\n")
+        js.push("  return { ok: true, status: \"ok\", highlighted, url: p.url(), title: await p.title() };\n")
+    } else {
+        js.push("  return { ok: true, status: \"ok\", url: p.url(), title: await p.title() };\n")
+    }
+    js.push("} catch (e) {\n")
+    js.push("  const msg = String(e && e.message ? e.message : e);\n")
+    js.push("  const low = msg.toLowerCase();\n")
+    js.push("  const status = (low.includes(\"stale\") || low.includes(\"superseded\")) ? \"stale\" : ((low.includes(\"not found\") || low.includes(\"no element\") || low.includes(\"timeout\")) ? \"not_found\" : \"failed\");\n")
+    js.push("  return { ok: false, status, error: msg };\n}")
+    let r = run_browse_script(js)
+    if !r.ok {
+        let st = classify_page_failure(r.text)
+        return ToolOutcome { ok: false, text: j_obj([j_b("ok", false), j_s("status", st), j_s("error", r.text)]) }
+    }
+    let parsed = script_result_object(r.text)
+    if parsed is .Some(obj) {
+        let ok = jbool(obj, "ok", false)
+        let status = jstr(obj, "status", if ok { "ok".clone() } else { "failed".clone() })
+        if !ok && (status == "not_found" || status == "stale") {
+            return ToolOutcome { ok: false, text: encode_raw_view(obj) }
+        }
+        return ToolOutcome { ok, text: encode_raw_view(obj) }
+    }
+    ToolOutcome { ok: true, text: j_obj([j_b("ok", true), j_s("status", "ok")]) }
+}
+
+fn execute_direct_op(v: std.json.Value, op: str, refs: Vec<RefEntry>) -> ToolOutcome needs { std.sys.Process, std.sys.Env, std.sys.Fs } {
+    if op == "page.observe" {
+        let tab = if field_present(v, "tab") { resolve_str(g_str(v, "tab", ""), refs) } else { active_tab_id_live() }
+        let oargs = Vec.new<str>()
+        if !tab.is_empty() { oargs.push(j_s("tab", tab)) }
+        let mode = if field_present(v, "page") { g_str(v, "page", "summary") } else { g_str(v, "mode", "summary") }
+        oargs.push(j_s("page", mode))
+        for k in ["max_refs", "max_chars", "context", "summary_max_chars"] {
+            if field_present(v, k) { oargs.push(j_u(k, ju64(v, k, 0u64))) }
+        }
+        if field_present(v, "text_query") { oargs.push(j_s("text_query", g_str(v, "text_query", ""))) }
+        let args_json = j_obj(oargs)
+        let outcome = observe_impl(args_json)
+        if outcome.ok { return outcome }
+        return ToolOutcome { ok: false, text: outcome.text }
+    }
+    if op == "page.click" {
+        let has_flat_target = field_present(v, "selector") || field_present(v, "text_quote") || field_present(v, "text")
+        if !field_present(v, "ref") || has_flat_target {
+            if has_flat_target { return script_page_action(v, op, refs) }
+        }
+        let tab = if field_present(v, "tab") { resolve_str(g_str(v, "tab", ""), refs) } else { active_tab_id_live() }
+        let p = Vec.new<str>()
+        p.push(j_s("tab", tab))
+        p.push(j_s("action", "click"))
+        if field_present(v, "ref") { p.push(j_s("ref", g_str(v, "ref", ""))) }
+        if field_present(v, "x") { push_raw_field(mut p, "x", v, "x") }
+        if field_present(v, "y") { push_raw_field(mut p, "y", v, "y") }
+        if field_present(v, "force") { p.push(j_b("force", g_bool(v, "force", false))) }
+        if field_present(v, "button") { p.push(j_s("button", g_str(v, "button", "left"))) }
+        if field_present(v, "click_count") { p.push(j_u("clickCount", ju64(v, "click_count", 1u64))) }
+        else if field_present(v, "clickCount") { p.push(j_u("clickCount", ju64(v, "clickCount", 1u64))) }
+        if field_present(v, "modifiers") { p.push(j_u("modifiers", ju64(v, "modifiers", 0u64))) }
+        p.push(j_b("observePage", true))
+        return call_changes("tabs.act", j_obj(p), 20_000_000_000u64)
+    }
+    if op == "page.fill" {
+        let has_flat_target = field_present(v, "selector") || field_present(v, "text_quote")
+        if !field_present(v, "ref") || has_flat_target { return script_page_action(v, op, refs) }
+        let tab = if field_present(v, "tab") { resolve_str(g_str(v, "tab", ""), refs) } else { active_tab_id_live() }
+        let p = Vec.new<str>()
+        p.push(j_s("tab", tab))
+        p.push(j_s("action", "type"))
+        p.push(j_s("ref", g_str(v, "ref", "")))
+        p.push(j_s("text", field_str_any(v, ["value", "text"], "")))
+        p.push(j_b("clear", g_bool(v, "clear", true)))
+        if field_present(v, "submit") { p.push(j_b("submit", g_bool(v, "submit", false))) }
+        p.push(j_b("observePage", true))
+        return call_changes("tabs.act", j_obj(p), 20_000_000_000u64)
+    }
+    if op == "page.press" {
+        let has_target = field_present(v, "ref") || field_present(v, "selector") || field_present(v, "text_quote")
+        if field_present(v, "selector") || field_present(v, "text_quote") { return script_page_action(v, op, refs) }
+        let tab = if field_present(v, "tab") { resolve_str(g_str(v, "tab", ""), refs) } else { active_tab_id_live() }
+        let p = Vec.new<str>()
+        p.push(j_s("tab", tab))
+        p.push(j_s("action", "press"))
+        if field_present(v, "ref") { p.push(j_s("ref", g_str(v, "ref", ""))) }
+        p.push(j_s("key", g_str(v, "key", "")))
+        if field_present(v, "code") { p.push(j_s("code", g_str(v, "code", ""))) }
+        p.push(j_b("observePage", true))
+        return call_changes("tabs.act", j_obj(p), 20_000_000_000u64)
+    }
+    if op == "page.navigate" {
+        let tab = if field_present(v, "tab") { resolve_str(g_str(v, "tab", ""), refs) } else { active_tab_id_live() }
+        let p = Vec.new<str>()
+        p.push(j_s("tab", tab))
+        p.push(j_s("action", "navigate"))
+        p.push(j_s("url", g_str(v, "url", "")))
+        p.push(j_b("observePage", true))
+        return call_changes("tabs.act", j_obj(p), 25_000_000_000u64)
+    }
+    if op == "page.wait" {
+        if field_present(v, "selector") || field_present(v, "text_quote") || field_present(v, "text") || field_present(v, "ms") || field_present(v, "url") {
+            return script_page_action(v, op, refs)
+        }
+        let tab = if field_present(v, "tab") { resolve_str(g_str(v, "tab", ""), refs) } else { active_tab_id_live() }
+        let p = Vec.new<str>()
+        p.push(j_s("tab", tab))
+        if field_present(v, "timeout_ms") { p.push(j_u("timeoutMs", ju64(v, "timeout_ms", 10000u64))) }
+        else if field_present(v, "timeoutMs") { p.push(j_u("timeoutMs", ju64(v, "timeoutMs", 10000u64))) }
+        if field_present(v, "quiet_ms") { p.push(j_u("quietMs", ju64(v, "quiet_ms", 500u64))) }
+        else if field_present(v, "quietMs") { p.push(j_u("quietMs", ju64(v, "quietMs", 500u64))) }
+        return call_read_outcome("tabs.waitSettled", j_obj(p), 20_000_000_000u64)
+    }
+    if op == "page.highlight" || op == "page.reveal" {
+        return script_page_action(v, op, refs)
+    }
+    let (method, params) = build_method_params(v, op, refs)
+    if !method.is_empty() {
+        return call_method(method, params, 12_000_000_000u64)
+    }
+    ToolOutcome { ok: false, text: j_obj([j_b("ok", false), j_s("error", "unsupported operation ${op}")]) }
+}
+
+fn call_changes(method: str, params: str, timeout_ns: u64) -> ToolOutcome needs { std.sys.Process, std.sys.Env, std.sys.Fs } {
+    let r = run_ardia(["call", method.clone(), "--params", params.clone(), "--timeout", "${timeout_ns / 1_000_000_000u64}", "--json"], timeout_ns + 1_000_000_000u64)
+    if r.ok {
+        let text = if r.out.trim().is_empty() { j_obj([j_b("ok", true)]) } else { r.out.trim().clone() }
+        return ToolOutcome { ok: true, text }
+    }
+    let err = trim_error(r.err, "Ardia method failed")
+    if r.code == 2u8 {
+        return ToolOutcome { ok: false, text: j_obj([j_b("ok", false), j_s("status", "unknown"), j_s("error", err)]) }
+    }
+    if method == "tabs.act" {
+        let st = classify_page_failure(err)
+        if st == "stale" || st == "not_found" {
+            return ToolOutcome { ok: false, text: j_obj([j_b("ok", false), j_s("status", st), j_s("error", err)]) }
+        }
+    }
+    ToolOutcome { ok: false, text: j_obj([j_b("ok", false), j_s("status", "failed"), j_s("error", err)]) }
+}
+
+fn call_method(method: str, params: str, timeout_ns: u64) -> ToolOutcome needs { std.sys.Process, std.sys.Env, std.sys.Fs } {
+    call_changes(method, params, timeout_ns)
+}
+
+fn call_read_outcome(method: str, params: str, timeout_ns: u64) -> ToolOutcome needs { std.sys.Process, std.sys.Env, std.sys.Fs } {
+    call_changes(method, params, timeout_ns)
+}
+
+fn nested_id(v: std.json.Value, keys: [str]) -> str {
+    let direct = jstr(v, "id", "")
+    if !direct.is_empty() { return direct }
+    for k in keys {
+        if v.get_view(k) is .Some(x) {
+            if x.as_str() is .Some(s) {
+                if !s.is_empty() { return s.clone() }
+            } else {
+                let nested = jstr(x, "id", "")
+                if !nested.is_empty() { return nested }
+            }
+        }
+    }
+    "".clone()
+}
+
+fn nested_root_id(nested: std.json.Value, outer: std.json.Value, keys: [str]) -> str {
+    let direct = nested_id(nested, keys)
+    if !direct.is_empty() { return direct }
+    nested_id(outer, keys)
+}
+
+fn extract_direct_ref(op: str, result_text: str) -> RefEntry {
+    let idx = 0u64
+    let root = parse_json_root(result_text)
+    let fields = Vec.new<RefField>()
+    if root is .Some(r) {
+        let nested_root = r.clone()
+        if op == "window.create" && r.get_view("window") is .Some(wv) {
+            if wv.as_str() is .None { nested_root = wv.to_owned() }
+        } else if op == "split.create" && r.get_view("split") is .Some(sv) {
+            if sv.as_str() is .None { nested_root = sv.to_owned() }
+        } else if op == "bookmark.folder.create" && r.get_view("folder") is .Some(fv) {
+            if fv.as_str() is .None { nested_root = fv.to_owned() }
+        } else if op == "bookmark.add" && r.get_view("bookmark") is .Some(bv) {
+            if bv.as_str() is .None { nested_root = bv.to_owned() }
+        }
+        if op == "window.create" {
+            let wid = nested_root_id(nested_root, r, ["window"])
+            fields.push(ref_field("window", wid.clone(), [wid.clone()].to_vec()))
+        } else if op == "split.create" {
+            let sid = nested_root_id(nested_root, r, ["split"])
+            fields.push(ref_field("split", sid.clone(), [sid.clone()].to_vec()))
+        } else if op == "bookmark.folder.create" {
+            let fid = nested_root_id(nested_root, r, ["folder"])
+            fields.push(ref_field("folder", fid.clone(), [fid.clone()].to_vec()))
+        } else if op == "bookmark.add" {
+            let bid = nested_root_id(nested_root, r, ["bookmark"])
+            fields.push(ref_field("bookmark", bid.clone(), [bid.clone()].to_vec()))
+        }
+    }
+    RefEntry { index: idx, fields }
+}
+
+fn observation_age_ms(obs_id: str, now_ms: u64) -> Option<u64> {
+    if !obs_id.starts_with("obs-") { return .None }
+    let rest = obs_id[4u64..obs_id.len()]
+    let end = rest.len()
+    for i in 0..rest.len() {
+        if rest.byte(i) == 45u8 { end = i; break }
+    }
+    if end == 0u64 { return .None }
+    let num = rest[0..end]
+    let ts = try { std.num.parse_u64(num)? } catch { std.Malformed { .. } => return .None, std.Overflow { .. } => return .None }
+    if now_ms > ts { return .Some(now_ms - ts) }
+    .Some(0u64)
+}
+
+fn needs_approval_plan(args: ApplyArgs) -> bool {
+    for i in 0..args.ops.len() {
+        let op = match args.ops[i].get_view("op") {
+            .Some(x) => if x.as_str() is .Some(s) { normalize_op_name(s) } else { "".clone() }
+            _ => "".clone()
+        }
+        if op == "group.close" || op == "group.delete" || op == "window.close" || op == "bookmark.remove" || op == "page.navigate" { return true }
+    }
+    false
+}
+
+fn refs_json(refs: Vec<RefEntry>) -> str {
+    let parts = Vec.new<str>()
+    for i in 0..refs.len() {
+        let e = refs[i]
+        for j in 0..e.fields.len() {
+            let f = e.fields[j]
+            let key = "${e.index}.${f.name}"
+            let val = if f.name == "tabs" {
+                j_arr(j_strs(f.list.clone()))
+            } else if !f.single.is_empty() {
+                j_quote(f.single)
+            } else if f.list.len() > 0u64 {
+                j_quote(f.list[0u64])
+            } else {
+                j_quote("")
+            }
+            parts.push(j_fld(key, val))
+        }
+    }
+    j_obj(parts)
+}
+
+fn receipts_json(receipts: Vec<OpReceipt>) -> Vec<str> {
+    let out = Vec.new<str>()
+    for i in 0..receipts.len() {
+        let r = receipts[i]
+        let parts = Vec.new<str>()
+        parts.push(j_u("index", r.index))
+        parts.push(j_s("op", r.op))
+        parts.push(j_s("status", r.status))
+        if !r.result.is_empty() { parts.push(j_fld("result", r.result)) }
+        if !r.error.is_empty() { parts.push(j_s("error", r.error)) }
+        out.push(j_obj(parts))
+    }
+    out
+}
+
+fn read_state_summary() -> str needs { std.sys.Process, std.sys.Env, std.sys.Fs } {
+    let tr = run_ardia(["call", "tabs.list", "--json"], 5_000_000_000u64)
+    let gr = run_ardia(["call", "tabGroups.list", "--json"], 5_000_000_000u64)
+    let tabs = if tr.ok { parse_root_list(tr.out) } else { Vec.new<std.json.Value>() }
+    let groups_n = if gr.ok {
+        if parse_json_root(gr.out) is .Some(gv) {
+            if gv.get_view("items") is .Some(iv) {
+                match iv { .List { items } => items.len(), _ => 0u64 }
+            } else { 0u64 }
+        } else { 0u64 }
+    } else { 0u64 }
+    let active = "".clone()
+    for i in 0..tabs.len() {
+        if jbool(tabs[i], "active", false) { active = jstr(tabs[i], "id", "").clone(); break }
+    }
+    let ok = tr.ok && gr.ok
+    let parts = Vec.new<str>()
+    parts.push(j_b("ok", ok))
+    parts.push(j_u("tabs_count", tabs.len()))
+    parts.push(j_u("groups_count", groups_n))
+    if !active.is_empty() { parts.push(j_s("active_tab", active)) }
+    let vers = Vec.new<str>()
+    vers.push(j_s("tabs", if tr.ok { hash_version(tr.out) } else { "".clone() }))
+    vers.push(j_s("groups", if gr.ok { hash_version(gr.out) } else { "".clone() }))
+    parts.push(j_fld("versions", j_obj(vers)))
+    if !ok {
+        parts.push(j_b("unknown", true))
+        if !tr.ok { parts.push(j_s("error", trim_error(tr.err, "state read failed"))) }
+    }
+    j_obj(parts)
+}
+
+fn apply_impl_parsed(args: ApplyArgs, args_json: str) -> ToolOutcome needs { std.sys.Process, std.sys.Env, std.sys.Fs } {
+    let now_ms = now_epoch_ms()
+    let observed_at = observed_at_utc()
+    let pid = std.sys.Process.pid()
+    let plan_id = if args.plan_id.is_empty() { "plan-${now_ms}-${pid}".clone() } else { args.plan_id.clone() }
+    let approval = needs_approval_plan(args)
+    let stale = false
+    let obs_age: Option<u64> = .None
+    if !args.observation_id.is_empty() {
+        obs_age = observation_age_ms(args.observation_id, now_ms)
+        if obs_age is .Some(a) { if a > 120000u64 { stale = true } }
+    }
+    if args.dry_run {
+        let recs = Vec.new<OpReceipt>()
+        for i in 0..args.ops.len() {
+            let opname = match args.ops[i].get_view("op") {
+                .Some(x) => if x.as_str() is .Some(s) { normalize_op_name(s) } else { "unknown".clone() },
+                _ => "unknown".clone()
+            }
+            recs.push(OpReceipt { index: i, op: opname, status: "planned".clone(), result: "null".clone(), error: "" })
+        }
+        let parts = Vec.new<str>()
+        parts.push(j_b("ok", true))
+        parts.push(j_b("dry_run", true))
+        parts.push(j_s("plan_id", plan_id))
+        parts.push(j_s("observation_id", args.observation_id))
+        parts.push(j_s("because", args.because))
+        parts.push(j_s("started_at", observed_at.clone()))
+        parts.push(j_s("finished_at", observed_at))
+        parts.push(j_fld("ops", j_arr(receipts_json(recs))))
+        parts.push(j_fld("refs", "{}"))
+        parts.push(j_fld("signals", j_obj([
+            j_b("partial", false),
+            j_b("unknown", false),
+            j_b("stale", stale),
+            j_b("approval_required", approval),
+        ])))
+        if obs_age is .Some(a) { parts.push(j_u("observation_age_ms", a)) }
+        parts.push(j_fld("state", "null"))
+        return ToolOutcome { ok: true, text: j_obj(parts) }
+    }
+    let receipts = Vec.new<OpReceipt>()
+    for i in 0..args.ops.len() {
+        let opname = match args.ops[i].get_view("op") {
+            .Some(x) => if x.as_str() is .Some(s) { normalize_op_name(s) } else { "unknown".clone() },
+            _ => "unknown".clone()
+        }
+        receipts.push(OpReceipt { index: i, op: opname, status: "pending".clone(), result: "", error: "" })
+    }
+    let refs = Vec.new<RefEntry>()
+    let stopped = false
+    let unknown = false
+    let partial = false
+    let i = 0u64
+    let seq = 0u64
+    while i < args.ops.len() {
+        if stopped {
+            receipts[i].status = "skipped".clone()
+            i += 1u64
+            continue
+        }
+        let v = args.ops[i]
+        let op = receipts[i].op.clone()
+        if is_apply_compatible(op) && !is_creator(op) {
+            // batch consecutive non-creator apply-compatible operations
+            let start = i
+            let j = i
+            let compiled = Vec.new<str>()
+            while j < args.ops.len() {
+                let opj = receipts[j].op.clone()
+                if !is_apply_compatible(opj) || is_creator(opj) { break }
+                compiled.push(compile_apply_op(args.ops[j], opj, refs))
+                j += 1u64
+            }
+            seq += 1u64
+            let batch_json = j_arr(compiled)
+            let out = write_and_apply(batch_json, "${seq}")
+            if out.ok {
+                let root = match parse_object(out.out.trim()) {
+                    .Some(x) => x
+                    .None => {
+                        for k in start..j {
+                            receipts[k].status = "unknown".clone()
+                            receipts[k].error = "invalid apply reply".clone()
+                        }
+                        unknown = true
+                        partial = true
+                        stopped = true
+                        i = j
+                        continue
+                    }
+                }
+                let root_ok = jbool(root, "ok", true)
+                if !root_ok {
+                    let err = jstr(root, "error", "apply refused")
+                    let applied = ju64(root, "applied", 0u64)
+                    for k in start..j {
+                        if k - start < applied {
+                            receipts[k].status = "ok".clone()
+                            receipts[k].result = apply_receipt_ok_result(root)
+                        } else if k - start == applied {
+                            receipts[k].status = "failed".clone()
+                            receipts[k].error = err.clone()
+                        } else {
+                            receipts[k].status = "skipped".clone()
+                        }
+                    }
+                    partial = true
+                    stopped = true
+                } else {
+                    let res_items_len = count_items_at(root, "results")
+                    for k in start..j {
+                        receipts[k].status = "ok".clone()
+                        if res_items_len == 0u64 || res_items_len == 1u64 {
+                            receipts[k].result = apply_receipt_ok_result(root)
+                        } else {
+                            let idx = k - start
+                            let rr = "null".clone()
+                            if root.get_view("results") is .Some(rv) {
+                                match rv { .List { items } => {
+                                    if idx < items.len() { rr = encode_raw_view(items.get(idx)) }
+                                }, _ => () }
+                            }
+                            receipts[k].result = j_obj([j_b("ok", true), j_fld("result", rr)])
+                        }
+                    }
+                }
+            } else if out.code == 2u8 {
+                for k in start..j {
+                    receipts[k].status = "unknown".clone()
+                    receipts[k].error = apply_error_from(out)
+                }
+                unknown = true
+                partial = true
+                stopped = true
+            } else {
+                let err = apply_error_from(out)
+                let applied = apply_applied_count(out)
+                for k in start..j {
+                    if k - start < applied {
+                        receipts[k].status = "ok".clone()
+                        receipts[k].result = j_obj([j_b("ok", true)])
+                    } else if k - start == applied {
+                        receipts[k].status = "failed".clone()
+                        receipts[k].error = err.clone()
+                    } else {
+                        receipts[k].status = "skipped".clone()
+                    }
+                }
+                partial = true
+                stopped = true
+            }
+            i = j
+            continue
+        }
+        if is_apply_compatible(op) && is_creator(op) {
+            let before = read_state_ids()
+            let compiled = compile_apply_op(v, op, refs)
+            seq += 1u64
+            let out = write_and_apply(j_arr([compiled]), "${seq}")
+            if out.ok {
+                let root = match parse_object(out.out.trim()) {
+                    .Some(x) => x
+                    .None => {
+                        receipts[i].status = "unknown".clone()
+                        receipts[i].error = "invalid apply reply".clone()
+                        unknown = true
+                        partial = true
+                        stopped = true
+                        i += 1u64
+                        continue
+                    }
+                }
+                if !jbool(root, "ok", true) {
+                    let err = jstr(root, "error", "apply refused")
+                    let applied = ju64(root, "applied", 0u64)
+                    if applied > 0u64 {
+                        receipts[i].status = "ok".clone()
+                        receipts[i].result = apply_receipt_ok_result(root)
+                        add_refs(mut refs, i, op, out.out.clone(), before.0.clone(), before.1.clone())
+                    } else {
+                        receipts[i].status = "failed".clone()
+                        receipts[i].error = err
+                    }
+                    partial = true
+                    stopped = true
+                } else {
+                    receipts[i].status = "ok".clone()
+                    receipts[i].result = apply_receipt_ok_result(root)
+                    add_refs(mut refs, i, op, out.out.clone(), before.0.clone(), before.1.clone())
+                    // group.create ref tabs fall back to input tabs if no new tabs
+                    if op == "group.create" {
+                        let input_tabs = op_tab_ids(v, refs)
+                        if refs.len() > 0u64 {
+                            let last = refs.len() - 1u64
+                            for f in 0..refs[last].fields.len() {
+                                if refs[last].fields[f].name == "tabs" && refs[last].fields[f].list.len() == 0u64 && input_tabs.len() > 0u64 {
+                                    refs[last].fields[f].list = input_tabs.clone()
+                                    refs[last].fields[f].single = input_tabs[0u64].clone()
+                                }
+                            }
+                        }
+                    }
+                }
+            } else if out.code == 2u8 {
+                receipts[i].status = "unknown".clone()
+                receipts[i].error = apply_error_from(out)
+                unknown = true
+                partial = true
+                stopped = true
+            } else {
+                receipts[i].status = "failed".clone()
+                receipts[i].error = apply_error_from(out)
+                partial = true
+                stopped = true
+            }
+            i += 1u64
+            continue
+        }
+        // direct control/browse operation
+        let outcome = execute_direct_op(v, op, refs)
+        if outcome.ok {
+            receipts[i].status = "ok".clone()
+            receipts[i].result = if outcome.text.trim().is_empty() { "null".clone() } else { outcome.text.trim().clone() }
+            if op == "window.create" || op == "split.create" || op == "bookmark.folder.create" || op == "bookmark.add" {
+                let entry = extract_direct_ref(op, outcome.text)
+                if entry.fields.len() > 0u64 {
+                    entry.index = i
+                    refs.push(entry)
+                }
+            }
+        } else {
+            let parsed = parse_object(outcome.text.trim())
+            let status = if parsed is .Some(pv) { jstr(pv, "status", "failed") } else { "failed".clone() }
+            if status == "unknown" {
+                receipts[i].status = "unknown".clone()
+                receipts[i].result = outcome.text.trim().clone()
+                unknown = true
+                partial = true
+                stopped = true
+            } else if status == "stale" || status == "not_found" {
+                receipts[i].status = status
+                receipts[i].result = outcome.text.trim().clone()
+                receipts[i].error = if parsed is .Some(pv) { jstr(pv, "error", "") } else { outcome.text.trim().clone() }
+                partial = true
+                stopped = true
+            } else {
+                receipts[i].status = "failed".clone()
+                receipts[i].result = outcome.text.trim().clone()
+                receipts[i].error = if parsed is .Some(pv) { jstr(pv, "error", outcome.text.trim()) } else { outcome.text.trim().clone() }
+                partial = true
+                stopped = true
+            }
+        }
+        i += 1u64
+    }
+    let all_ok = true
+    for k in 0..receipts.len() {
+        if receipts[k].status != "ok" {
+            all_ok = false
+            if receipts[k].status == "skipped" { partial = true }
+            if receipts[k].status == "unknown" { unknown = true }
+        }
+    }
+    let state = read_state_summary()
+    let finished = observed_at_utc()
+    let now_done = now_epoch_ms()
+    let parts = Vec.new<str>()
+    parts.push(j_b("ok", all_ok))
+    parts.push(j_b("dry_run", false))
+    parts.push(j_s("plan_id", plan_id))
+    parts.push(j_s("observation_id", args.observation_id))
+    parts.push(j_s("because", args.because))
+    parts.push(j_s("started_at", observed_at))
+    parts.push(j_s("finished_at", finished))
+    parts.push(j_u("elapsed_ms", if now_done > now_ms { now_done - now_ms } else { 0u64 }))
+    parts.push(j_fld("ops", j_arr(receipts_json(receipts))))
+    parts.push(j_fld("refs", refs_json(refs)))
+    parts.push(j_fld("signals", j_obj([
+        j_b("partial", partial),
+        j_b("unknown", unknown),
+        j_b("stale", stale),
+        j_b("approval_required", approval),
+    ])))
+    if obs_age is .Some(a) { parts.push(j_u("observation_age_ms", a)) }
+    parts.push(j_fld("state", state))
+    ToolOutcome { ok: all_ok, text: j_obj(parts) }
+}
+
+fn apply_impl(args_json: str) -> ToolOutcome needs { std.sys.Process, std.sys.Env, std.sys.Fs } {
+    let args = match parse_apply_args(args_json) {
+        .Ok(a) => a
+        .Err(e) => return ToolOutcome { ok: false, text: j_obj([j_b("ok", false), j_b("dry_run", false), j_s("error", e)]) }
+    }
+    apply_impl_parsed(args, args_json)
+}
+
+// ---------------------------------------------------------------------------
+// legacy compatibility helpers and dispatch
+// ---------------------------------------------------------------------------
+
 fn tab_list_text(tabs: Vec<TabInfo>) -> str {
     if tabs.is_empty() { return "No open tabs." }
     let out = std.text.with_capacity(2048)
@@ -243,7 +3283,7 @@ fn tab_list_text(tabs: Vec<TabInfo>) -> str {
 
 fn snapshot_text(snapshot_json: str, fallback_url: str) -> str {
     let root = match parse_object(snapshot_json) {
-        .Some(v) => v,
+        .Some(v) => v
         .None => return ""
     }
     let out = std.text.with_capacity(4096)
@@ -292,7 +3332,7 @@ fn active_tab_from(tabs: Vec<TabInfo>) -> Option<TabInfo> {
 
 fn read_tab_impl(args_json: str) -> ToolOutcome needs { std.sys.Process, std.sys.Env, std.sys.Fs } {
     let args = match parse_object(args_json) {
-        .Some(v) => v,
+        .Some(v) => v
         .None => return ToolOutcome { ok: false, text: "Invalid JSON arguments" }
     }
     let tab_id = jstr(args, "tab", "")
@@ -340,63 +3380,62 @@ struct GroupArgs {
     tabs: Vec<str> = []
 }
 
-fn call_tool_impl(name: str, args_json: str) -> ToolOutcome needs { std.sys.Process, std.sys.Env, std.sys.Fs } {
-    if tool_index(name) is .None {
-        return ToolOutcome { ok: false, text: "Unknown tool: ${name}" }
-    }
+fn call_legacy_tool(name: str, args_json: str) -> ToolOutcome needs { std.sys.Process, std.sys.Env, std.sys.Fs } {
     let args = match parse_object(args_json) {
-        .Some(v) => v,
+        .Some(v) => v
         .None => return ToolOutcome { ok: false, text: "Invalid JSON arguments" }
     }
-    match name {
-        "list_tabs" => {
-            let res = fetch_tabs()
-            if !res.ok { return ToolOutcome { ok: false, text: res.error } }
-            ToolOutcome { ok: true, text: tab_list_text(res.tabs) }
-        }
-        "read_tab" => read_tab_impl(args_json)
-        "activate_tab" => {
-            let tab = jstr(args, "tab", "")
-            if tab.is_empty() { return ToolOutcome { ok: false, text: "activate_tab needs {\"tab\":\"...\"}" } }
-            let params = "{\"tab\":\"${json_escape(tab)}\"}"
-            let r = run_ardia(["call", "activate_tab", "--params", params, "--timeout", "8", "--json"], 9_000_000_000u64)
-            if r.ok {
-                ToolOutcome { ok: true, text: "Activated ${tab}" }
-            } else {
-                ToolOutcome { ok: false, text: trim_error(r.err, "Could not activate the tab") }
-            }
-        }
-        "open_url" => {
-            let url = jstr(args, "url", "")
-            if url.is_empty() { return ToolOutcome { ok: false, text: "open_url needs {\"url\":\"...\"}" } }
-            let params = "{\"url\":\"${json_escape(url)}\",\"background\":false}"
-            let r = run_ardia(["call", "new_tab", "--params", params, "--timeout", "8", "--json"], 9_000_000_000u64)
-            if r.ok {
-                ToolOutcome { ok: true, text: trim_error(r.out, "Opened ${url}") }
-            } else {
-                ToolOutcome { ok: false, text: trim_error(r.err, "Could not open the URL") }
-            }
-        }
-        "group_tabs" => {
-            let g: GroupArgs = try { std.json.decode<GroupArgs>(args_json)? } catch {
-                std.json.Bad { .. } => return ToolOutcome { ok: false, text: "group_tabs needs {\"name\":\"...\",\"tabs\":[\"...\"]}" }
-            }
-            if g.name.is_empty() || g.tabs.is_empty() {
-                return ToolOutcome { ok: false, text: "group_tabs needs a name and at least one tab" }
-            }
-            let argv: Vec<str> = ["groups", "create"]
-            for id in g.tabs { argv.push(id.clone()) }
-            argv.push("--name")
-            argv.push(g.name.clone())
-            let r = run_ardia(argv, 9_000_000_000u64)
-            if r.ok {
-                ToolOutcome { ok: true, text: trim_error(r.out, "Grouped tabs") }
-            } else {
-                ToolOutcome { ok: false, text: trim_error(r.err, "Could not group the tabs") }
-            }
-        }
-        _ => ToolOutcome { ok: false, text: "Unknown tool: ${name}" }
+    if name == "list_tabs" {
+        let res = fetch_tabs()
+        if !res.ok { return ToolOutcome { ok: false, text: res.error } }
+        return ToolOutcome { ok: true, text: tab_list_text(res.tabs) }
     }
+    if name == "read_tab" { return read_tab_impl(args_json) }
+    if name == "activate_tab" {
+        let tab = jstr(args, "tab", "")
+        if tab.is_empty() { return ToolOutcome { ok: false, text: "activate_tab needs {\"tab\":\"...\"}" } }
+        let params = "{\"tab\":\"${json_escape(tab)}\"}"
+        let r = run_ardia(["call", "activate_tab", "--params", params, "--timeout", "8", "--json"], 9_000_000_000u64)
+        if r.ok {
+            return ToolOutcome { ok: true, text: "Activated ${tab}" }
+        }
+        return ToolOutcome { ok: false, text: trim_error(r.err, "Could not activate the tab") }
+    }
+    if name == "open_url" {
+        let url = jstr(args, "url", "")
+        if url.is_empty() { return ToolOutcome { ok: false, text: "open_url needs {\"url\":\"...\"}" } }
+        let params = "{\"url\":\"${json_escape(url)}\",\"background\":false}"
+        let r = run_ardia(["call", "new_tab", "--params", params, "--timeout", "8", "--json"], 9_000_000_000u64)
+        if r.ok {
+            return ToolOutcome { ok: true, text: trim_error(r.out, "Opened ${url}") }
+        }
+        return ToolOutcome { ok: false, text: trim_error(r.err, "Could not open the URL") }
+    }
+    if name == "group_tabs" {
+        let g: GroupArgs = try { std.json.decode<GroupArgs>(args_json)? } catch {
+            std.json.Bad { .. } => return ToolOutcome { ok: false, text: "group_tabs needs {\"name\":\"...\",\"tabs\":[\"...\"]}" }
+        }
+        if g.name.is_empty() || g.tabs.is_empty() {
+            return ToolOutcome { ok: false, text: "group_tabs needs a name and at least one tab" }
+        }
+        let argv: Vec<str> = ["groups", "create"]
+        for id in g.tabs { argv.push(id.clone()) }
+        argv.push("--name")
+        argv.push(g.name.clone())
+        let r = run_ardia(argv, 9_000_000_000u64)
+        if r.ok {
+            return ToolOutcome { ok: true, text: trim_error(r.out, "Grouped tabs") }
+        }
+        return ToolOutcome { ok: false, text: trim_error(r.err, "Could not group the tabs") }
+    }
+    ToolOutcome { ok: false, text: "Unknown tool: ${name}" }
+}
+
+fn call_tool_impl(name: str, args_json: str) -> ToolOutcome needs { std.sys.Process, std.sys.Env, std.sys.Fs } {
+    if name == "observe" { return observe_impl(args_json) }
+    if name == "apply" { return apply_impl(args_json) }
+    if is_legacy_tool(name) { return call_legacy_tool(name, args_json) }
+    ToolOutcome { ok: false, text: "Unknown tool: ${name}" }
 }
 
 /// Run one browser tool. `args_json` is a JSON object; omit or pass `{}` for no arguments.
@@ -404,15 +3443,50 @@ pub fn call_tool(name: str, args_json: str) -> ToolOutcome needs { std.sys.Proce
     call_tool_impl(name, args_json)
 }
 
-test "tool definitions are valid JSON and cover the browser actions" {
+test "tool definitions are valid JSON and expose only observe and apply" {
+    let _ = std.json.Value.parse(OBSERVE_SCHEMA)?
+    let _ = std.json.Value.parse(APPLY_SCHEMA)?
     let doc: std.json.Value = std.json.Value.parse(tools_json())?
     assert doc.kind() is .Array
-    assert tool_index("list_tabs") is .Some(0)
-    assert tool_index("read_tab") is .Some(1)
-    assert tool_index("activate_tab") is .Some(2)
-    assert tool_index("open_url") is .Some(3)
-    assert tool_index("group_tabs") is .Some(4)
+    assert count_items_at(parse_object("{\"x\":${tools_json()}}") ?? std.json.Value.Null, "x") == 2u64
+    assert tool_index("observe") is .Some(0)
+    assert tool_index("apply") is .Some(1)
+    assert tool_index("list_tabs") is .None
     assert tool_index("missing") is .None
+    assert is_legacy_tool("list_tabs")
+    assert is_legacy_tool("read_tab")
+    assert is_legacy_tool("activate_tab")
+    assert is_legacy_tool("open_url")
+    assert is_legacy_tool("group_tabs")
+    let _ = std.json.Value.parse(OBSERVE_SCHEMA)?
+    let _ = std.json.Value.parse(APPLY_SCHEMA)?
+}
+
+test "observe media mode bounds media details and reports availability" {
+    let pm = r##"{"url":"https://video.example/watch","title":"Clip","metadata":{"og:title":"Clip","og:description":"Desc"},"description":"A long description","chapters":[{"title":"One","start_ms":0},{"title":"Two","start_ms":1000},{"title":"Three","start_ms":2000}],"transcript":[],"transcript_reason":"not_in_static_page","comments":[{"text":"c1"},{"text":"c2"}],"availability":{"metadata":true,"description":true,"chapters":true,"transcript":false,"comments":true}}"##
+    let input = ObserveInput {
+        windows: Fetch { ok: true, text: "[]" }
+        profiles: Fetch { ok: true, text: "[]" }
+        tabs: Fetch { ok: true, text: r#"[{"id":"tab-1","active":true,"title":"Clip","url":"https://video.example/watch"}]"# }
+        groups: Fetch { ok: true, text: r#"{"items":[]}"# }
+        bookmarks: Fetch { ok: true, text: "{}" }
+        bookmark_search: Fetch { ok: true, text: "{}" }
+        splits: Fetch { ok: true, text: "[]" }
+        media: Fetch { ok: true, text: r#"[{"tab":"tab-1","title":"Clip","state":"playing"}]"# }
+        snapshot: Fetch { ok: true, text: "{}" }
+        page_media: Fetch { ok: true, text: pm }
+    }
+    let out = render_observe(r#"{"page":"media","max_chapters":2,"max_comments":1,"max_chars":40000}"#, input, 1u64, "now", "obs-media")
+    assert out.ok
+    assert out.text.contains("\"metadata\":{\"og:title\":\"Clip\"")
+    assert out.text.contains("\"chapters_available\":true")
+    assert out.text.contains("\"chapters_total\":3")
+    assert out.text.contains("\"chapters_returned\"") == false
+    assert out.text.contains("\"transcript_available\":false")
+    assert out.text.contains("\"transcript_reason\"")
+    assert out.text.contains("\"comments_available\":true")
+    assert out.text.contains("c1") && !out.text.contains("c2")
+    let _ = std.json.Value.parse(out.text)?
 }
 
 test "parse_tabs accepts Ardia's list_tabs shape and missing optional keys" {
@@ -432,6 +3506,167 @@ test "snapshot_text extracts readable lines and skips nameless refs" {
 
 test "json_escape escapes quotes, backslashes and newlines" {
     assert json_escape("a\"b\\c\nd") == "a\\\"b\\\\c\\nd"
+}
+
+test "observe formatting includes times, ages, hierarchy, blocks, search and signals" {
+    let tabs_json = r#"[{"id":"tab-1","window":"w-1","profile":"p-1","url":"https://example.com/","title":"Example","active":true,"pinned":false,"createdAt":1700000000000,"lastActiveAt":1700000010000,"loading":false}]"#
+    let groups_json = r#"{"items":[{"id":"g-1","title":"Work","windowId":"w-1","parentId":null},{"id":"g-2","title":"Sub","windowId":"w-1","parentId":"g-1"}],"total":2}"#
+    let snap_json = r##"{"tab":"tab-1","generation":3,"snapshotGen":7,"refs":[{"ref":"@e1","role":"heading","name":"Hello world","fingerprint":"h1:Hello world","selector":"h1","box":{"x":1,"y":2,"w":100,"h":20},"frameId":0},{"ref":"@e2","role":"button","name":"Save changes","selector":"#save","box":{"x":1,"y":30,"w":80,"h":24}},{"ref":"@e3","role":"text","name":"more text"}]}"##
+    let input = ObserveInput {
+        windows: Fetch { ok: true, text: r#"[{"id":"w-1","kind":"main","focused":true,"profile":"p-1","tabs":[]}]"# }
+        profiles: Fetch { ok: true, text: r#"[{"id":"p-1","name":"Personal"}]"# }
+        tabs: Fetch { ok: true, text: tabs_json }
+        groups: Fetch { ok: true, text: groups_json }
+        bookmarks: Fetch { ok: true, text: r#"{"bar":{"children":[]},"other":{"children":[]},"truncated":false}"# }
+        bookmark_search: Fetch { ok: true, text: r#"{"items":[],"total":0}"# }
+        splits: Fetch { ok: true, text: "[]" }
+        media: Fetch { ok: true, text: "[]" }
+        snapshot: Fetch { ok: true, text: snap_json }
+        page_media: Fetch { ok: true, text: "{}" }
+    }
+    let args = r#"{"page":"blocks","max_refs":3,"text_query":"Save","context":1,"max_chars":40000}"#
+    let out = render_observe(args, input, 1700000100000u64, "2023-11-14T22:15:00Z", "obs-test")
+    assert out.ok
+    let doc: std.json.Value = std.json.Value.parse(out.text)?
+    assert jstr(doc, "observation_id", "") == "obs-test"
+    assert jstr(doc, "observed_at", "") == "2023-11-14T22:15:00Z"
+    assert out.text.contains("\"age_ms\":100000")
+    assert out.text.contains("\"last_active_age_ms\":90000")
+    assert out.text.contains("\"order\":0")
+    assert out.text.contains("\"order\":1")
+    assert out.text.contains("\"depth\":1")
+    assert out.text.contains("\"snapshot_gen\":7")
+    assert out.text.contains("\"selector\":\"#save\"")
+    assert out.text.contains("\"text_quote\":\"Save changes\"")
+    assert out.text.contains("\"search\"")
+    assert out.text.contains("\"matches\"")
+    assert out.text.contains("\"context\"")
+    assert out.text.contains("\"signals\"")
+    assert out.text.contains("\"versions\"")
+    assert out.text.contains("\"coverage\"")
+}
+
+test "observe truncates refs and output, preserves coverage signals, and validates args" {
+    let snap = r#"{"snapshotGen":9,"refs":[{"ref":"@e1","role":"link","name":"one"},{"ref":"@e2","role":"link","name":"two"},{"ref":"@e3","role":"link","name":"three"}]}"#
+    let input = ObserveInput {
+        windows: Fetch { ok: true, text: "[]" }
+        profiles: Fetch { ok: true, text: "[]" }
+        tabs: Fetch { ok: true, text: r#"[{"id":"tab-1","active":true,"createdAt":1700000000000,"lastActiveAt":1700000000000}]"# }
+        groups: Fetch { ok: true, text: r#"{"items":[]}"# }
+        bookmarks: Fetch { ok: true, text: "{}" }
+        bookmark_search: Fetch { ok: true, text: "{}" }
+        splits: Fetch { ok: true, text: "[]" }
+        media: Fetch { ok: true, text: "[]" }
+        snapshot: Fetch { ok: true, text: snap }
+        page_media: Fetch { ok: true, text: "{}" }
+    }
+    let args = r#"{"page":"blocks","max_refs":2,"max_chars":40000}"#
+    let out = render_observe(args, input, 1700000000000u64, "now", "obs-trunc")
+    let doc: std.json.Value = std.json.Value.parse(out.text)?
+    assert out.text.contains("\"truncated\":true")
+    assert jbool(doc, "ok", false)
+    assert out.text.contains("@e2")
+    assert !out.text.contains("@e3")
+    // tiny max_chars gives bounded valid JSON envelope
+    let input2 = ObserveInput { tabs: Fetch { ok: true, text: r#"[{"id":"t","active":true}]"# }, windows: Fetch { ok: true, text: "[]" }, profiles: Fetch { ok: true, text: "[]" }, groups: Fetch { ok: true, text: "{\"items\":[]}" }, bookmarks: Fetch { ok: true, text: "{}" }, splits: Fetch { ok: true, text: "[]" }, media: Fetch { ok: true, text: "[]" }, snapshot: Fetch { ok: true, text: "{\"refs\":[]}" }, bookmark_search: Fetch { ok: true, text: "{}" }, page_media: Fetch { ok: true, text: "{}" } }
+    let small = render_observe(r#"{"max_chars":600}"#, input2, 1u64, "now", "obs-small")
+    assert small.text.len() <= 600u64
+    let _ = std.json.Value.parse(small.text)?
+    // invalid args rejected
+    let bad = render_observe(r#"{"page":"nonsense"}"#, ObserveInput {}, 1u64, "now", "x")
+    assert !bad.ok
+    let bad2 = render_observe(r#"{"unknown_field":1}"#, ObserveInput {}, 1u64, "now", "x")
+    assert !bad2.ok
+}
+
+test "apply dry_run validates ops, split max 3, and symbolic refs without touching Ardia" {
+    provide { std.sys.Host } {
+        let good = r#"{"because":"test","dry_run":true,"ops":[{"op":"group.create","name":"G","tabs":["tab-1"]},{"op":"group.update","group":"$0.group","collapsed":true},{"op":"tab.open","url":"https://example.com/","group":"$0.group"},{"op":"split.create","tabs":["tab-1","$2.tabs"],"orientation":"horizontal"}]}"#
+        let res = apply_impl(good)
+        assert res.ok
+        let doc: std.json.Value = std.json.Value.parse(res.text)?
+        assert jbool(doc, "dry_run", true)
+        assert res.text.contains("\"planned\"")
+        assert res.text.contains("\"approval_required\":false")
+        // invalid split > 3 panes rejected
+        let four = r#"{"dry_run":true,"ops":[{"op":"split.create","tabs":["a","b","c","d"]}]}"#
+        let r4 = apply_impl(four)
+        assert !r4.ok && r4.text.contains("at most 3")
+        // resize > 3 sizes rejected
+        let sizes = r#"{"dry_run":true,"ops":[{"op":"split.resize","split":"s-1","sizes":[1,2,3,4]}]}"#
+        assert !apply_impl(sizes).ok
+        // unknown symbolic field rejected
+        let badref = r#"{"dry_run":true,"ops":[{"op":"bookmark.update","id":"$0.folder","title":"x"}]}"#
+        assert !apply_impl(badref).ok
+        // forward ref rejected
+        let fwd = r#"{"dry_run":true,"ops":[{"op":"group.update","group":"$1.group","name":"x"},{"op":"group.create","name":"G"}]}"#
+        assert !apply_impl(fwd).ok
+        // unknown field rejected
+        let badfield = r#"{"dry_run":true,"ops":[{"op":"tab.close","tab":"t","bogus":true}]}"#
+        assert !apply_impl(badfield).ok
+        // unknown op rejected
+        let badop = r#"{"dry_run":true,"ops":[{"op":"does.not.exist"}]}"#
+        assert !apply_impl(badop).ok
+        // destructive op signals approval
+        let destructive = r#"{"dry_run":true,"ops":[{"op":"group.delete","group":"g-1"}]}"#
+        let d = apply_impl(destructive)
+        assert d.ok && d.text.contains("\"approval_required\":true")
+        // media/window/bookmark/page plans validate
+        let more = r##"{"dry_run":true,"ops":[{"op":"window.create","profile":"p-1","url":"https://example.com/","layout":"top","private":false},{"op":"window.set_layout","window":"$0.window","layout":"sidebar","tabs_shown":true},{"op":"bookmark.folder.create","title":"Folder"},{"op":"bookmark.add","url":"https://example.com/","parent":"$2.folder"},{"op":"split.remove_tab","tab":"tab-1"},{"op":"page.click","tab":"tab-1","text_quote":"Save","snapshot_gen":7},{"op":"page.fill","tab":"tab-1","selector":"#q","value":"hi"},{"op":"page.press","tab":"tab-1","key":"Enter"},{"op":"page.navigate","tab":"tab-1","url":"https://example.com/"},{"op":"page.wait","tab":"tab-1","timeout_ms":1000},{"op":"page.observe","tab":"tab-1","mode":"blocks","max_refs":10},{"op":"page.highlight","tab":"tab-1","selector":"h1"},{"op":"media.play","tab":"tab-1"},{"op":"media.pause","tab":"tab-1"},{"op":"media.seek","tab":"tab-1","seconds":12.5,"relative":false}]}"##
+        let m = apply_impl(more)
+        assert m.ok && m.text.contains("\"planned\"")
+        // bad split remove without tab rejected
+        let badremove = r#"{"dry_run":true,"ops":[{"op":"split.remove_tab","split":"s-1"}]}"#
+        assert !apply_impl(badremove).ok
+    }
+}
+test "apply compiler emits Ardia apply op shapes and resolves symbolic refs" {
+    let refs: Vec<RefEntry> = [
+        RefEntry { index: 0u64, fields: [
+            RefField { name: "group".clone(), single: "g-1".clone(), list: ["g-1".clone()].to_vec() },
+            RefField { name: "tabs".clone(), single: "tab-1".clone(), list: ["tab-1".clone(), "tab-2".clone()].to_vec() },
+        ] },
+    ]
+    let gu = match parse_object(r#"{"op":"group.update","group":"$0.group","name":"New"}"#) { .Some(x) => x, .None => return }
+    let gu_json = compile_apply_op(gu, "group.update", refs)
+    assert gu_json.contains("\"group\":\"g-1\"")
+    assert gu_json.contains("\"name\":\"New\"")
+    let _ = std.json.Value.parse(gu_json)?
+    let gm = match parse_object(r#"{"op":"group.move","group":"g-1","top":true,"unpin":true}"#) { .Some(x) => x, .None => return }
+    let gm_json = compile_apply_op(gm, "group.move", refs)
+    assert gm_json.contains("\"parent\":null")
+    assert gm_json.contains("\"pinned\":false")
+    let go = match parse_object(r#"{"op":"tab.open","url":"https://example.com/","group":"$0.group","before":"tab-9"}"#) { .Some(x) => x, .None => return }
+    let go_json = compile_apply_op(go, "tab.open", refs)
+    assert go_json.contains("\"op\":\"open\"")
+    assert go_json.contains("\"urls\":[\"https://example.com/\"]")
+    assert go_json.contains("\"group\":\"g-1\"")
+    let tc = match parse_object(r#"{"op":"tab.close","tabs":["$0.tabs","tab-9"]}"#) { .Some(x) => x, .None => return }
+    let tc_json = compile_apply_op(tc, "tab.close", refs)
+    assert tc_json.contains("\"tabs\":[\"tab-1\",\"tab-2\",\"tab-9\"]")
+    let w = extract_direct_ref("window.create", r#"{"window":{"id":"w-9","profile":"p-1"}}"#)
+    assert w.fields.len() == 1u64 && w.fields[0].single == "w-9"
+}
+
+test "symbolic ref resolution and ref parsing behave predictably" {
+    let refs: Vec<RefEntry> = [
+        RefEntry { index: 0u64, fields: [
+            RefField { name: "group".clone(), single: "g-9".clone(), list: ["g-9".clone()].to_vec() },
+            RefField { name: "tabs".clone(), single: "tab-1".clone(), list: ["tab-1".clone(), "tab-2".clone()].to_vec() },
+        ] },
+    ]
+    assert resolve_str("$0.group", refs) == "g-9"
+    assert resolve_str("$0.tabs", refs) == "tab-1"
+    assert resolve_str("plain", refs) == "plain"
+    let many = resolve_str_list(["$0.tabs", "tab-9"].to_vec(), refs)
+    assert many.len() == 3u64 && many[0u64] == "tab-1" && many[2u64] == "tab-9"
+    let spec = match parse_ref_spec("$12.group") {
+        .Ok(x) => x
+        .Err(_) => return
+    }
+    assert spec.idx == 12u64 && spec.field == "group"
+    let v = ObserveArgs {}
+    assert v.page == "summary"
 }
 
 const FALLBACK_MODELS: [str; 8] = [
