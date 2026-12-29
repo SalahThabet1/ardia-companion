@@ -4,7 +4,7 @@
 
 [![Status: alpha](https://img.shields.io/badge/status-alpha-orange)](CHANGELOG.md)
 [![Built with Blood](https://img.shields.io/badge/built%20with-Blood-4C8DFF)](https://github.com/anomalyco/blood)
-[![Runs with Ardia](https://img.shields.io/badge/runs%20with-Ardia-B8C7E8)](https://github.com/anomalyco/ardia)
+[![Runs with Ardia](https://img.shields.io/badge/runs%20with-Ardia-B8C7E8)](https://github.com/ardia-browser/ardia)
 [![Local model: MiniCPM](https://img.shields.io/badge/local%20model-MiniCPM%20%2B%20Strata-D7B9FF)](https://github.com/OpenBMB/MiniCPM)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
@@ -50,7 +50,7 @@ GPU.
 
 ## Try it
 
-Requirements: Linux desktop with X11 or Wayland, [Ardia](https://github.com/anomalyco/ardia),
+Requirements: Linux desktop with X11 or Wayland, [Ardia](https://github.com/ardia-browser/ardia),
 [OpenCode](https://opencode.ai), and the [Blood](https://github.com/anomalyco/blood) toolchain.
 
 ```sh
@@ -89,6 +89,6 @@ and at most one write, and the local path is tuned for a 4 GB GPU.
 ## Credits
 
 Built with [Blood](https://github.com/anomalyco/blood),
-[BloodHeroUI](https://github.com/Porabuild/BloodHeroUI), [Ardia](https://github.com/anomalyco/ardia),
+[BloodHeroUI](https://github.com/Porabuild/PoraUI), [Ardia](https://github.com/ardia-browser/ardia),
 [OpenCode](https://opencode.ai), [MiniCPM](https://github.com/OpenBMB/MiniCPM), and Strata.
 MIT licensed. Go break it and tell me what the local model did wrong.
