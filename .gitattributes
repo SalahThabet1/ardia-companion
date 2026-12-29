@@ -5,6 +5,6 @@
 # counted as the repo's primary language.
 *.blood linguist-language=Blood
 *.blood linguist-detectable=true
-*.py -linguist-detectable
-borderless.c -linguist-detectable
-ardia-companion -linguist-detectable
+*.py -linguist-detectable linguist-vendored
+borderless.c -linguist-detectable linguist-vendored
+ardia-companion -linguist-detectable linguist-vendored
